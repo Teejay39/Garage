@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.4
+
+- **Changed:** All bars now **fill up** as the due date or kilometre count comes closer (they used to shrink). Full means due, and red means overdue.
+
 ## 0.3.3
 
 - **Changed:** The mini display now looks like the standard tiles: the icon sits in a round, tinted circle (green, orange or red).

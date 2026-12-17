@@ -1,7 +1,7 @@
 /* Garage – Dashboard-Karte für Home Assistant (ohne externe Abhängigkeiten) */
 
 /* Muss zu FRONTEND_VERSION in const.py passen: damit erkennt die Karte, dass der Browser eine alte Version geladen hat */
-const CARD_VERSION = "0.3.3";
+const CARD_VERSION = "0.3.4";
 
 /* ===================== Texte =====================
    Die Texte liegen in translations/<sprache>.json (de.json, en.json, ...). */
@@ -320,8 +320,12 @@ class GarageBase extends HTMLElement {
       if (item.due_km != null) targets.push(this._km(item.due_km));
       sub = [...rest.map((x) => x), targets.length ? this._t("target", { value: targets.join(" / ") }) : ""].filter(Boolean).join(" · ");
     }
-    // Laufleistung: der Balken zeigt, wie viel schon gefahren ist (passt zum Text "x von y km")
-    const pct = kind === "ins_km" && item.status !== "unset" ? Math.min(100, Math.max(2, Math.round((item.used / item.limit) * 100))) : item.status === "overdue" ? 100 : Math.max(item.status === "unset" ? 0 : 4, Math.round((item.fraction ?? 1) * 100));
+    // Alle Balken füllen sich, je näher die Fälligkeit rückt (voll = fällig oder überfällig, dann rot).
+    // Laufleistung: Gefahrenes (passt zum Text "x von y km"); sonst der schon vergangene Teil der Zeit bzw. Strecke.
+    const fill = 1 - (item.fraction ?? 1);
+    const pct = kind === "ins_km" && item.status !== "unset"
+      ? Math.min(100, Math.max(2, Math.round((item.used / item.limit) * 100)))
+      : item.status === "overdue" ? 100 : Math.max(item.status === "unset" ? 0 : 4, Math.round(fill * 100));
     return { label, main, sub, pct };
   }
 
