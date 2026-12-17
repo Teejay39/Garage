@@ -123,8 +123,8 @@ const BADGE_DEFAULTS = { vehicle: "", icon: "mdi:car-wrench", show_next: true };
 
 /* ===================== Stil ===================== */
 const STYLE = `
-  [hidden] { display: none !important; }
   :host { display: block; }
+  [hidden] { display: none !important; }
   ha-card { padding: 16px; box-sizing: border-box; }
   .head { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 1.1rem; font-weight: 500; color: var(--primary-text-color); }
   .head ha-icon { --mdc-icon-size: 22px; color: var(--secondary-text-color); }
@@ -317,9 +317,9 @@ class GarageBase extends HTMLElement {
       if (item.due_date) targets.push(kind === "tuv" ? this._fmtMonth(item.due_date) : this._fmtDate(item.due_date));
       if (item.due_km != null) targets.push(this._km(item.due_km));
       sub = [...rest.map((x) => x), targets.length ? this._t("target", { value: targets.join(" / ") }) : ""].filter(Boolean).join(" · ");
-      if (kind === "ins_change") label = this._t("ins_change_label", { date: this._fmtDate(item.due_date) });
     }
-    const pct = item.status === "overdue" ? 100 : Math.max(item.status === "unset" ? 0 : 4, Math.round((item.fraction ?? 1) * 100));
+    // Laufleistung: der Balken zeigt, wie viel schon gefahren ist (passt zum Text "x von y km")
+    const pct = kind === "ins_km" && item.status !== "unset" ? Math.min(100, Math.max(2, Math.round((item.used / item.limit) * 100))) : item.status === "overdue" ? 100 : Math.max(item.status === "unset" ? 0 : 4, Math.round((item.fraction ?? 1) * 100));
     return { label, main, sub, pct };
   }
 

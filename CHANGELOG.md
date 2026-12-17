@@ -2,7 +2,9 @@
 
 ## 0.3.1
 
-- **Fixed:** An empty bar with an orange border showed at the top of the card although there was nothing to report. The "card was updated" notice was meant to be hidden but its styling overrode that. It now only appears when the browser really has an older card, with the **Reload** button.
+- **Fixed:** An empty orange bar showed at the top of the card. It is the "reload" notice, which should be hidden unless the card is out of date.
+- **Changed:** The bar of the insurance mileage now shows how much you have driven (27,782 of 40,000 km = 70 % full), so it matches the text.
+- **Changed:** The insurance switch row is simply called "Insurance". The deadline stays underneath.
 
 ## 0.3.0
 
