@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- **Changed:** The inspection (TÜV / HU) is tied to a **month**, not a day. In the vehicle form and when you tick it off you pick a month and a year. The card and the notifications say "Due in March 2027". An existing date is kept and counts until the end of its month. `garage.complete_item` still takes a full date for `next_date`, it is rounded to the end of the month.
+- **New:** **Start odometer at the new insurance year.** When the insurance year rolls over, the card shows the task "Start odometer" (and sends one notification). Enter the reading of the first day, and the annual mileage is recalculated. Until then Garage uses an estimate from the odometer history. New service `garage.set_insurance_start`.
+- **New:** People in the vehicle form and in the settings have their **profile picture** (or their initial).
+- **Fixed:** Tire dates (and the other settings) changed under **Configure** now show up in an open card at once. Before, the card could keep showing the old dates until the page was reloaded.
+
 ## 0.1.1
 
 - **New:** Settings are now in the card. Press the cog at the top of the card: reminder time as a normal time field, warning lead times, the tire change dates and the insurance deadline as month and day pickers, and the phone for each person as a list. Changes apply at once, the integration no longer reloads when you save.

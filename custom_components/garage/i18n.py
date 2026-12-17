@@ -7,8 +7,8 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 
 ITEM_NAMES = {
-    "de": {"tuv": "TÜV", "service": "Service", "tires": "Reifenwechsel", "ins_change": "Versicherungswechsel", "ins_km": "Jahreslaufleistung"},
-    "en": {"tuv": "Inspection", "service": "Service", "tires": "Tire change", "ins_change": "Insurance switch", "ins_km": "Annual mileage"},
+    "de": {"tuv": "TÜV", "service": "Service", "tires": "Reifenwechsel", "ins_change": "Versicherungswechsel", "ins_km": "Jahreslaufleistung", "ins_start": "Startkilometer"},
+    "en": {"tuv": "Inspection", "service": "Service", "tires": "Tire change", "ins_change": "Insurance switch", "ins_km": "Annual mileage", "ins_start": "Start odometer"},
 }
 SEASONS = {
     "de": {"winter": "Winterreifen", "summer": "Sommerreifen"},
@@ -23,6 +23,11 @@ TEXTS: dict[str, dict[str, str]] = {
         "ins_change_title": "📄 {vehicle}: Versicherung prüfen",
         "ins_change_body": "Stichtag zum Wechseln oder Kündigen: {date} (in {n} Tagen).",
         "ins_change_today": "Heute ist der Stichtag zum Wechseln oder Kündigen.",
+        "ins_start_title": "🛣️ {vehicle}: Neues Versicherungsjahr",
+        "ins_start_body": "Bitte den Kilometerstand zum {date} eintragen, damit die Laufleistung stimmt.",
+        "ins_start_guess": " Geschätzt: {km} km.",
+        "due_in_month": "Fällig im {month} (in {n} Tagen)",
+        "due_last_day": "Fällig im {month}: heute ist der letzte Tag",
         "ins_km_soon_title": "🛣️ {vehicle}: Jahreslaufleistung wird knapp",
         "ins_km_soon_body": "Bisher {used} von {limit} km, Hochrechnung bis Jahresende: {projected} km.",
         "ins_km_soon_date": " Das Limit ist voraussichtlich am {date} erreicht.",
@@ -46,6 +51,11 @@ TEXTS: dict[str, dict[str, str]] = {
         "ins_change_title": "📄 {vehicle}: Check your insurance",
         "ins_change_body": "Deadline to switch or cancel: {date} (in {n} days).",
         "ins_change_today": "Today is the deadline to switch or cancel.",
+        "ins_start_title": "🛣️ {vehicle}: New insurance year",
+        "ins_start_body": "Please enter the odometer reading on {date} so the annual mileage is right.",
+        "ins_start_guess": " Estimated: {km} km.",
+        "due_in_month": "Due in {month} (in {n} days)",
+        "due_last_day": "Due in {month}: today is the last day",
         "ins_km_soon_title": "🛣️ {vehicle}: Annual mileage running low",
         "ins_km_soon_body": "So far {used} of {limit} km, projected by year end: {projected} km.",
         "ins_km_soon_date": " The limit will probably be reached on {date}.",
@@ -75,6 +85,17 @@ def fmt_date(lang: str, value: Any) -> str:
     return day.strftime("%d.%m.%Y") if lang == "de" else day.strftime("%d %b %Y")
 
 
+MONTHS = {
+    "de": ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"],
+    "en": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+}
+
+
+def fmt_month(lang: str, value: Any) -> str:
+    day = value if isinstance(value, date) else date.fromisoformat(str(value)[:10])
+    return f"{MONTHS.get(lang, MONTHS['en'])[day.month - 1]} {day.year}"
+
+
 def fmt_km(lang: str, value: float) -> str:
     text = f"{round(value):,}"
     return text.replace(",", ".") if lang == "de" else text
@@ -100,6 +121,9 @@ def when_text(lang: str, item: dict[str, Any]) -> str:
             parts.append(_t(lang, key, date=fmt_date(lang, item["due_date"]), n=abs(days)))
         elif days < 0:
             parts.append(_t(lang, "due_late", n=-days))
+        elif item["kind"] == "tuv":
+            month = fmt_month(lang, item["due_date"])
+            parts.append(_t(lang, "due_last_day", month=month) if days == 0 else _t(lang, "due_in_month", month=month, n=days))
         elif days == 0:
             parts.append(_t(lang, "due_today"))
         else:
@@ -121,6 +145,11 @@ def build_notification(lang: str, vehicle: str, item: dict[str, Any], kind: str)
     if k == "tires":
         season = SEASONS[lang][item["target"]]
         return _t(lang, f"tires_{kind}_title", vehicle=vehicle, season=season), when_text(lang, item)
+    if k == "ins_start":
+        body = _t(lang, "ins_start_body", date=fmt_date(lang, item["start_date"]))
+        if item.get("start_km") is not None:
+            body += _t(lang, "ins_start_guess", km=fmt_km(lang, item["start_km"]))
+        return _t(lang, "ins_start_title", vehicle=vehicle), body
     if k == "ins_change":
         days = item["days_left"]
         body = (

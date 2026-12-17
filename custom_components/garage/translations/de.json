@@ -112,6 +112,20 @@
           "description": "Optional, landet in der Historie."
         }
       }
+    },
+    "set_insurance_start": {
+      "name": "Startkilometer setzen",
+      "description": "Trägt den Kilometerstand zu Beginn des Versicherungsjahres ein und rechnet die Laufleistung neu.",
+      "fields": {
+        "vehicle": {
+          "name": "Fahrzeug",
+          "description": "Name, Kennzeichen oder ID."
+        },
+        "km": {
+          "name": "Kilometerstand",
+          "description": "Stand am ersten Tag des Versicherungsjahres in km."
+        }
+      }
     }
   }
 }

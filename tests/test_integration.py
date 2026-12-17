@@ -12,6 +12,7 @@ from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_capture_events, async_mock_service
 
+from custom_components.garage.logic import month_end
 from custom_components.garage.const import CONF_NOTIFY, CONF_REMINDER_TIME, DOMAIN, EVENT_REMINDER
 
 
@@ -36,6 +37,14 @@ def iso(days):
     return (dt_util.now().date() + timedelta(days=days)).isoformat()
 
 
+def mend(days):
+    """Der TÜV hängt am Monat: Monatsende des Tages heute + days."""
+    return month_end(dt_util.now().date() + timedelta(days=days)).isoformat()
+
+
+FROZEN = "2026-12-10 20:00:00+00:00"  # 12:00 Uhr Ortszeit im Test, Monatsende = 31.12. (21 Tage)
+
+
 def entity_id(hass, entry, vehicle_id, key, domain="sensor"):
     registry = er.async_get(hass)
     return registry.async_get_entity_id(domain, DOMAIN, f"{entry.entry_id}_{vehicle_id}_{key}")
@@ -56,11 +65,12 @@ async def test_setup_and_unload(hass):
     assert DOMAIN not in hass.data
 
 
-async def test_vehicle_creates_device_and_entities(hass):
+async def test_vehicle_creates_device_and_entities(hass, freezer):
+    freezer.move_to(FROZEN)
     entry = await setup_entry(hass)
     vid = await add_vehicle(
         hass, odometer=100000,
-        tuv={"due_date": iso(10)},
+        tuv={"due_date": "2026-12-05"},  # Datum im Monat -> Ende des Monats
         insurance={"enabled": True, "limit_km": 15000, "start_date": iso(-100), "start_km": 98000},
     )
     mgr = hass.data[DOMAIN]
@@ -70,7 +80,7 @@ async def test_vehicle_creates_device_and_entities(hass):
     odo = hass.states.get(entity_id(hass, entry, vid, "odometer"))
     assert odo.state == "100000" and odo.attributes["unit_of_measurement"] == "km"
     nxt = hass.states.get(entity_id(hass, entry, vid, "next_due"))
-    assert nxt.state == "10" and nxt.attributes["status"] == "soon"
+    assert nxt.state == "21" and nxt.attributes["status"] == "soon"
     attention = hass.states.get(entity_id(hass, entry, vid, "attention"))
     assert attention.state == "1" and attention.attributes["soon"] == ["tuv"]
     ins = hass.states.get(entity_id(hass, entry, vid, "insurance_remaining"))
@@ -92,7 +102,7 @@ async def test_data_survives_reload(hass):
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     vehicle = hass.data[DOMAIN].vehicles[vid]
-    assert vehicle["odometer"] == 5000 and vehicle["tuv"]["due_date"] == iso(200)
+    assert vehicle["odometer"] == 5000 and vehicle["tuv"]["due_date"] == mend(200)
 
 
 async def test_websocket_flow(hass, hass_ws_client):
@@ -188,24 +198,26 @@ async def test_tires_and_insurance_completion(hass):
 
 
 async def test_reminders_soon_then_overdue(hass, freezer):
+    freezer.move_to(FROZEN)
     notify = async_mock_service(hass, "notify", "mobile_app_till")
     events = async_capture_events(hass, EVENT_REMINDER)
     await setup_entry(hass)
-    vid = await add_vehicle(hass, odometer=1000, tuv={"due_date": iso(10)})
+    vid = await add_vehicle(hass, odometer=1000, tuv={"due_date": "2026-12"})
     mgr = hass.data[DOMAIN]
     await hass.async_block_till_done()
     # Beim Anlegen (Neuladen) läuft die Wartung und erinnert sofort
     assert len(notify) == 1
     message = notify[-1].data
     assert "Passat" in message["title"] and ("Inspection" in message["title"] or "TÜV" in message["title"])
-    assert "10 days" in message["message"] or "10 Tagen" in message["message"]
+    assert "December 2026" in message["message"] or "Dezember 2026" in message["message"]
+    assert "21" in message["message"]
     assert events[-1].data["kind"] == "soon"
 
     await mgr.async_maintenance()  # nicht doppelt
     assert len(notify) == 1
     calls_before = 0
 
-    mgr.vehicles[vid]["tuv"]["due_date"] = iso(-2)
+    mgr.vehicles[vid]["tuv"]["due_date"] = "2026-11-30"
     await mgr.async_maintenance()
     assert len(notify) == calls_before + 2 and events[-1].data["kind"] == "overdue"
     await mgr.async_maintenance()
@@ -324,15 +336,16 @@ async def test_settings_via_websocket(hass, hass_ws_client):
     assert entry.options[CONF_NOTIFY] == {}
 
 
-async def test_settings_change_applies_without_reload(hass):
+async def test_settings_change_applies_without_reload(hass, freezer):
+    freezer.move_to(FROZEN)
     notify = async_mock_service(hass, "notify", "mobile_app_till")
     await setup_entry(hass, {"lead_days": 5})
-    vid = await add_vehicle(hass, odometer=1, tuv={"due_date": iso(20)})
+    vid = await add_vehicle(hass, odometer=1, tuv={"due_date": "2026-12-31"})
     await hass.data[DOMAIN].async_maintenance()
-    assert len(notify) == 0  # 20 Tage sind noch nicht "bald" (5 Tage Vorlauf)
+    assert len(notify) == 0  # 21 Tage sind noch nicht "bald" (5 Tage Vorlauf)
     assert hass.data[DOMAIN].save_settings({"lead_days": 30}) is None
     await hass.async_block_till_done()
-    assert hass.data[DOMAIN].vehicles[vid]["tuv"]["due_date"] == iso(20)
+    assert hass.data[DOMAIN].vehicles[vid]["tuv"]["due_date"] == "2026-12-31"
     assert len(notify) == 1  # jetzt "bald": die Erinnerung kommt sofort
 
 
@@ -348,3 +361,137 @@ async def test_card_file_is_served_and_registered(hass, hass_client_no_auth):
     assert "garage-card" in await response.text()
     response = await client.get("/garage_static/translations/de.json")
     assert response.status == 200
+
+
+async def test_tuv_is_tied_to_the_month(hass, hass_ws_client, freezer):
+    client = await hass_ws_client(hass)  # vor dem Zeitsprung anmelden
+    freezer.move_to(FROZEN)
+    await setup_entry(hass)
+    for given, expected in (("2027-03", "2027-03-31"), ("2028-02-10", "2028-02-29"), ("2027-13", None), ("", None)):
+        vid = await add_vehicle(hass, name=f"V{given}", tuv={"due_date": given})
+        assert hass.data[DOMAIN].vehicles[vid]["tuv"]["due_date"] == expected, given
+
+    vid = await add_vehicle(hass, name="Golf", tuv={"due_date": "2026-12", "interval_months": 24})
+    mgr = hass.data[DOMAIN]
+    await client.send_json({"id": 1, "type": "garage/complete", "vehicle_id": vid, "item_id": "tuv", "date": "2026-12-10", "next_date": "2029-03"})
+    while True:
+        message = await client.receive_json()
+        if message["type"] == "result":
+            break
+    assert message["success"] and mgr.vehicles[vid]["tuv"]["due_date"] == "2029-03-31"
+
+    # Ohne Vorgabe: Erledigt-Datum + Intervall, auf das Monatsende
+    await hass.services.async_call(DOMAIN, "complete_item", {"vehicle": "Golf", "item": "TÜV", "date": "2026-12-10"}, blocking=True)
+    assert mgr.vehicles[vid]["tuv"]["due_date"] == "2028-12-31"
+    await hass.services.async_call(DOMAIN, "complete_item", {"vehicle": "Golf", "item": "TÜV", "date": "2026-02-03", "next_date": "2028-02-10"}, blocking=True)
+    assert mgr.vehicles[vid]["tuv"]["due_date"] == "2028-02-29"
+
+
+async def test_tuv_texts_show_the_month(hass, freezer):
+    from custom_components.garage.i18n import when_text
+
+    freezer.move_to(FROZEN)
+    await setup_entry(hass)
+    vid = await add_vehicle(hass, tuv={"due_date": "2027-01"})
+    item = next(i for i in hass.data[DOMAIN].vehicle_items(hass.data[DOMAIN].vehicles[vid]) if i["id"] == "tuv")
+    assert when_text("de", item) == "Fällig im Januar 2027 (in 52 Tagen)"
+    assert when_text("en", item) == "Due in January 2027 (in 52 days)"
+    item["days_left"] = 0
+    assert when_text("de", item) == "Fällig im Januar 2027: heute ist der letzte Tag"
+
+
+async def test_insurance_year_asks_for_start_km(hass, freezer):
+    freezer.move_to(FROZEN)
+    notify = async_mock_service(hass, "notify", "mobile_app_till")
+    events = async_capture_events(hass, EVENT_REMINDER)
+    await setup_entry(hass)
+    vid = await add_vehicle(
+        hass, odometer=20000, tuv={"enabled": False}, service={"enabled": False},
+        insurance={"enabled": True, "limit_km": 15000, "start_date": "2025-12-01", "start_km": 5000, "track_change": False},
+    )
+    mgr = hass.data[DOMAIN]
+    await mgr.async_maintenance()
+    ins = mgr.vehicles[vid]["insurance"]
+    assert ins["start_date"] == "2026-12-01" and ins["start_pending"] is True
+
+    items = {i["id"]: i for i in mgr.vehicle_items(mgr.vehicles[vid])}
+    assert items["ins_start"]["status"] == "soon" and items["ins_start"]["start_date"] == "2026-12-01"
+    assert mgr.snapshot()["vehicles"][0]["attention"] >= 1
+    assert [e.data["item"] for e in events if e.data["item"] == "ins_start"] == ["ins_start"]
+    texts = [c.data["message"] for c in notify if "ins_start" in c.data["data"]["tag"]]
+    assert len(texts) == 1 and ("Kilometerstand" in texts[0] or "odometer" in texts[0])
+    await mgr.async_maintenance()  # nicht doppelt
+    assert len([c for c in notify if "ins_start" in c.data["data"]["tag"]]) == 1
+
+    # Eintragen: rechnet die Laufleistung neu und räumt die Aufgabe ab
+    await hass.services.async_call(DOMAIN, "set_insurance_start", {"vehicle": "Passat", "km": 19500}, blocking=True)
+    ins = mgr.vehicles[vid]["insurance"]
+    assert ins["start_km"] == 19500 and ins["start_pending"] is False
+    items = {i["id"]: i for i in mgr.vehicle_items(mgr.vehicles[vid])}
+    assert "ins_start" not in items and items["ins_km"]["used"] == 500
+    assert mgr.history[-1]["item"] == "ins_start" and mgr.history[-1]["km"] == 19500
+
+
+async def test_insurance_start_manual_edit_clears_pending_and_websocket(hass, hass_ws_client, freezer):
+    client = await hass_ws_client(hass)  # vor dem Zeitsprung anmelden
+    freezer.move_to(FROZEN)
+    await setup_entry(hass)
+    vid = await add_vehicle(
+        hass, odometer=20000, tuv={"enabled": False}, service={"enabled": False},
+        insurance={"enabled": True, "limit_km": 15000, "start_date": "2025-12-01", "start_km": 5000, "track_change": False},
+    )
+    mgr = hass.data[DOMAIN]
+    await mgr.async_maintenance()
+    assert mgr.vehicles[vid]["insurance"]["start_pending"] is True
+    # Karte speichert das Fahrzeug unverändert -> bleibt offen
+    config = mgr.snapshot()["vehicles"][0]["config"]
+    mgr.save_vehicle({"insurance": config["insurance"]}, vid)
+    assert mgr.vehicles[vid]["insurance"]["start_pending"] is True
+    # Von Hand geänderter Start-Kilometer gilt als bestätigt
+    mgr.save_vehicle({"insurance": {**config["insurance"], "start_km": 19800}}, vid)
+    assert mgr.vehicles[vid]["insurance"]["start_pending"] is False
+
+    await client.send_json({"id": 1, "type": "garage/set_insurance_start", "vehicle_id": vid, "km": 19900})
+    while True:
+        message = await client.receive_json()
+        if message["type"] == "result":
+            break
+    assert message["success"] and mgr.vehicles[vid]["insurance"]["start_km"] == 19900
+    await client.send_json({"id": 2, "type": "garage/set_insurance_start", "vehicle_id": "nope", "km": 1})
+    while True:
+        message = await client.receive_json()
+        if message["type"] == "result":
+            break
+    assert message["success"] is False
+
+
+async def test_tire_dates_from_options_flow_reach_the_card(hass, freezer):
+    from homeassistant.helpers.dispatcher import async_dispatcher_connect
+
+    from custom_components.garage.const import SIGNAL_UPDATED
+
+    freezer.move_to(FROZEN)
+    entry = await setup_entry(hass)
+    vid = await add_vehicle(hass, tires={"enabled": True, "current": "summer"}, tuv={"enabled": False}, service={"enabled": False})
+    mgr = hass.data[DOMAIN]
+
+    def tire_due():
+        return next(i for i in mgr.vehicle_items(mgr.vehicles[vid]) if i["id"] == "tires")["due_date"]
+
+    assert tire_due() == "2026-12-10" or tire_due() < "2026-12-11"  # Winterreifen wären seit 15.10. fällig
+    signals = []
+    unsub = async_dispatcher_connect(hass, SIGNAL_UPDATED, lambda: signals.append(1))
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"language": "auto", "lead_days": 30, "lead_km": 1000, "reminder_time": "00:00:00", "overdue_repeat_days": 7,
+         "winter_from": "12-20", "summer_from": "04-15"},
+    )
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    await hass.async_block_till_done()
+    unsub()
+    assert entry.options["winter_from"] == "12-20"
+    assert hass.data[DOMAIN] is mgr  # kein Neuladen
+    assert signals, "die Karte muss die neuen Daten bekommen"
+    assert mgr.snapshot()["settings"]["winter_from"] == "12-20"
+    assert tire_due() == "2026-12-20"  # Sommerreifen sind jetzt bis 20.12. richtig

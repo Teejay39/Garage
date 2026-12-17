@@ -112,6 +112,20 @@
           "description": "Optional, stored in the history."
         }
       }
+    },
+    "set_insurance_start": {
+      "name": "Set start odometer",
+      "description": "Records the odometer reading at the start of the insurance year and recalculates the annual mileage.",
+      "fields": {
+        "vehicle": {
+          "name": "Vehicle",
+          "description": "Name, plate or ID."
+        },
+        "km": {
+          "name": "Odometer",
+          "description": "Reading on the first day of the insurance year in km."
+        }
+      }
     }
   }
 }

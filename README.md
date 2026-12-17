@@ -9,7 +9,7 @@ The card and the notifications are available in **English and German**, and more
 
 ## Features
 
-- **Inspection (TÜV / MOT):** due date and interval (24 months by default). Tick it off and the next date is set for you
+- **Inspection (TÜV / MOT):** due **month** and interval (24 months by default), no day needed. Tick it off and the next month is set for you
 - **Service:** due by date, by odometer or both (for example every 12 months or 15,000 km, whichever comes first)
 - **Custom items** such as an oil change, brake fluid or a vignette, with their own date and/or kilometres
 - **Tires:** only what you asked for, the change between winter and summer tires. The card knows the season from the date
@@ -18,6 +18,7 @@ The card and the notifications are available in **English and German**, and more
   - the **annual mileage limit** with a progress bar, a warning at 90 % and a message when you will exceed it
     (the policy year rolls over by itself)
   - the **switch date** (default 30 Nov): a reminder to compare insurers, until you tick it off for the year
+  - at the **new insurance year** the card asks for the odometer reading of the first day (task "Start odometer"), and the mileage is recalculated
 - **Forecast:** from the odometer history (or an estimated yearly mileage) the card knows how many days are left until a
   kilometre-based item is due, so "service in 1,000 km" becomes "soon" at the right time
 - **Odometer from a helper:** point a vehicle at an `input_number` or a distance sensor and Garage follows it.
@@ -86,10 +87,11 @@ tap_action:
 
 | Item | Becomes "soon" | Is "overdue" |
 | --- | --- | --- |
-| Inspection, service, custom item | 30 days or 1,000 km before the due date (configurable), or earlier if the forecast says you will reach it | The date has passed or the odometer is above the due kilometres |
+| Inspection (to the end of its month), service, custom item | 30 days or 1,000 km before the due date (configurable), or earlier if the forecast says you will reach it | The date has passed or the odometer is above the due kilometres |
 | Tires | 14 days before the change date | The tires mounted do not match the season |
 | Insurance mileage | Forecast reaches the limit, or 90 % used | Limit exceeded |
 | Insurance switch | 30 days before the switch date | Date passed and not ticked off this year |
+| Start odometer | A new insurance year has begun and the reading is not confirmed yet | never overdue, stays "soon" until you enter it |
 
 Ticking an item off (**Done**) sets the next due date from the interval, so you only enter the first date.
 If an item has no interval, the date or kilometre field you did not fill in stays empty.
@@ -138,6 +140,7 @@ The exact IDs depend on your language and the vehicle name, check **Settings →
 | Service | What it does |
 | --- | --- |
 | `garage.set_odometer` | Records the odometer of a vehicle (`vehicle`: name, plate or ID; `km`) |
+| `garage.set_insurance_start` | Confirms the odometer reading at the start of the insurance year (`vehicle`, `km`) and recalculates the annual mileage |
 | `garage.complete_item` | Marks an item as done: `item` is `TÜV`, `Service`, `Tires`, `Insurance` or the name of a custom item. Optional `date`, `km`, `next_date`, `next_km`, `note` |
 
 Example, from an automation that runs when you fill up and enter the odometer in the app:

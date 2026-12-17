@@ -28,7 +28,7 @@
   "confirm_insurance": "Versicherung geprüft oder gewechselt? Dann wird erst zum nächsten Stichtag wieder erinnert.",
   "set_date": "Termin eintragen",
   "edit_insurance": "Versicherung bearbeiten",
-  "ins_hint": "Das Versicherungsjahr rechnet sich von selbst weiter. Limit oder Startwerte änderst du unter „Bearbeiten“.",
+  "ins_hint": "Das Versicherungsjahr rechnet sich von selbst weiter. Zum Jahreswechsel fragt die Karte nach dem Startkilometer. Limit oder Startwerte änderst du unter „Bearbeiten“.",
   "unset": "Termin fehlt",
   "target": "Ziel: {value}",
   "kind_tuv": "TÜV",
@@ -112,5 +112,15 @@
   "sec_notify": "Benachrichtigungen aufs Handy",
   "set_notify_hint": "Wähle für jede Person das Handy. Welche Personen ein Fahrzeug benachrichtigt, stellst du beim Fahrzeug ein.",
   "set_notify_none": "Keine Benachrichtigung",
-  "set_no_persons": "Keine Personen gefunden. Lege unter Einstellungen → Personen eine an."
+  "set_no_persons": "Keine Personen gefunden. Lege unter Einstellungen → Personen eine an.",
+  "kind_ins_start": "Startkilometer",
+  "ins_start_main": "Neues Versicherungsjahr ab {date}",
+  "ins_start_sub": "Kilometerstand zu Jahresbeginn eintragen.",
+  "ins_start_guess": "Geschätzt: {km}.",
+  "ins_start_btn": "Kilometerstand eintragen",
+  "ins_start_help": "Dein Versicherungsjahr hat am {date} neu begonnen. Trag den Kilometerstand von diesem Tag ein, dann stimmt die Laufleistung.",
+  "ins_start_label": "Kilometerstand am {date}",
+  "tuv_last_day": "heute letzter Tag",
+  "f_due_month": "Fällig im",
+  "set_year": "Jahr"
 }

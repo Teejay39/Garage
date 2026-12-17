@@ -47,8 +47,10 @@ from .logic import (
     insurance_change_due,
     insurance_mileage,
     log_km,
+    month_end,
     parse_date,
     parse_md,
+    parse_month_end,
     roll_insurance_year,
     tires_due,
     valid_md,
@@ -73,6 +75,11 @@ def _num(value: Any, low: int = 0, high: int = 10_000_000) -> int | None:
 
 def _day(value: Any) -> str | None:
     parsed = parse_date(value)
+    return parsed.isoformat() if parsed else None
+
+
+def _month_end_day(value: Any) -> str | None:
+    parsed = parse_month_end(value)
     return parsed.isoformat() if parsed else None
 
 
@@ -113,6 +120,7 @@ def new_vehicle() -> dict[str, Any]:
         "insurance": {
             "enabled": False, "limit_km": None, "start_date": None, "start_km": None,
             "cancel_md": DEFAULT_CANCEL_MD, "track_change": True, "change_ack": None,
+            "start_pending": False,
         },
         "custom": [],
         "notified": {},
@@ -149,7 +157,7 @@ def normalize(raw: dict[str, Any], existing: dict[str, Any] | None = None) -> di
     tuv = section("tuv")
     vehicle["tuv"] = {
         "enabled": _bool(tuv.get("enabled"), True),
-        "due_date": _day(tuv.get("due_date")),
+        "due_date": _month_end_day(tuv.get("due_date")),  # der TÜV hängt am Monat, nicht am Tag
         "interval_months": _num(tuv.get("interval_months"), 1, 120) or 24,
     }
     svc = section("service")
@@ -174,7 +182,14 @@ def normalize(raw: dict[str, Any], existing: dict[str, Any] | None = None) -> di
         "cancel_md": str(ins["cancel_md"]).strip() if valid_md(ins.get("cancel_md")) else DEFAULT_CANCEL_MD,
         "track_change": _bool(ins.get("track_change"), True),
         "change_ack": _day(ins.get("change_ack")),
+        "start_pending": _bool(ins.get("start_pending"), False),
     }
+    old_ins = (existing or {}).get("insurance") or {}
+    if existing and (
+        vehicle["insurance"]["start_km"] != old_ins.get("start_km")
+        or vehicle["insurance"]["start_date"] != old_ins.get("start_date")
+    ):
+        vehicle["insurance"]["start_pending"] = False  # wurde von Hand angepasst
     customs = raw.get("custom") if "custom" in raw else base.get("custom", [])
     vehicle["custom"] = [c for c in (_custom_item(x) for x in (customs or [])[:MAX_CUSTOM] if isinstance(x, dict)) if c]
     return vehicle
@@ -490,6 +505,13 @@ class GarageManager:
             mileage = insurance_mileage(ins, odo, avg, today)
             if mileage is not None:
                 add("ins_km", "ins_km", mileage, f"{mileage.get('start_date')}")
+            if ins.get("start_pending") and ins.get("start_date"):
+                add(
+                    "ins_start", "ins_start",
+                    {"status": "soon", "days_left": None, "km_left": None, "forecast_days": None,
+                     "eta_days": 0, "basis": "km", "fraction": 0.0},
+                    f"{ins['start_date']}", start_date=ins["start_date"], start_km=ins.get("start_km"),
+                )
 
         for custom in vehicle["custom"]:
             due = parse_date(custom["due_date"])
@@ -576,6 +598,9 @@ class GarageManager:
         name = item_id
         if item_id == "tuv":
             renew(vehicle["tuv"], False)
+            due = parse_date(vehicle["tuv"]["due_date"])
+            if due:  # der TÜV gilt bis zum Ende des Monats
+                vehicle["tuv"]["due_date"] = month_end(due).isoformat()
         elif item_id == "service":
             renew(vehicle["service"], True)
         elif item_id == "tires":
@@ -593,6 +618,24 @@ class GarageManager:
         self.history.append(
             {"at": dt_util.now().isoformat(), "vehicle": vehicle["id"], "item": item_id, "name": name,
              "km": base_km, "date": done.isoformat(), "note": str(note)[:200]}
+        )
+        self.history = self.history[-HISTORY_MAX:]
+        self._changed()
+        return True
+
+    async def async_set_insurance_start(self, vehicle_id: str, km: float, note: str = "") -> bool:
+        """Kilometerstand zum Beginn des Versicherungsjahres bestätigen (rechnet die Laufleistung neu)."""
+        vehicle = self.vehicles.get(vehicle_id)
+        if vehicle is None or not vehicle["insurance"]["enabled"]:
+            return False
+        ins = vehicle["insurance"]
+        ins["start_km"] = round(km)
+        ins["start_pending"] = False
+        vehicle["notified"].pop("ins_start", None)
+        vehicle["notified"].pop("ins_km", None)  # die Laufleistung wird neu bewertet
+        self.history.append(
+            {"at": dt_util.now().isoformat(), "vehicle": vehicle["id"], "item": "ins_start", "name": "ins_start",
+             "km": round(km), "date": (ins.get("start_date") or dt_util.now().date().isoformat()), "note": str(note)[:200]}
         )
         self.history = self.history[-HISTORY_MAX:]
         self._changed()

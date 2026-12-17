@@ -25,6 +25,25 @@ def parse_date(value: Any) -> date | None:
         return None
 
 
+def month_end(day: date) -> date:
+    """Letzter Tag des Monats (der TÜV gilt bis zum Ende des Monats)."""
+    return date(day.year, day.month, calendar.monthrange(day.year, day.month)[1])
+
+
+def parse_month_end(value: Any) -> date | None:
+    """Akzeptiert "2027-03" oder ein volles Datum und gibt den letzten Tag des Monats zurück."""
+    if not value:
+        return None
+    text = str(value).strip()
+    if len(text) == 7 and text[4] == "-":
+        try:
+            return month_end(date(int(text[:4]), int(text[5:7]), 1))
+        except ValueError:
+            return None
+    parsed = parse_date(value)
+    return month_end(parsed) if parsed else None
+
+
 def add_months(day: date, months: int) -> date:
     index = day.month - 1 + months
     year, month = day.year + index // 12, index % 12 + 1
@@ -265,5 +284,6 @@ def roll_insurance_year(
         km = km_at(log, start, odometer)
         ins["start_date"] = start.isoformat()
         ins["start_km"] = round(km) if km is not None else ins.get("start_km")
+        ins["start_pending"] = True  # die Karte fragt nach dem tatsächlichen Kilometerstand
         changed = True
     return changed

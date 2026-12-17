@@ -114,6 +114,21 @@ async def ws_set_odometer(hass, connection, msg):
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "garage/set_insurance_start",
+        vol.Required("vehicle_id"): cv.string,
+        vol.Required("km"): vol.All(vol.Coerce(float), vol.Range(min=0, max=10_000_000)),
+    }
+)
+@websocket_api.async_response
+async def ws_set_insurance_start(hass, connection, msg):
+    if await _manager(hass).async_set_insurance_start(msg["vehicle_id"], msg["km"]):
+        connection.send_result(msg["id"])
+    else:
+        connection.send_error(msg["id"], "not_found", "Vehicle not found or insurance not enabled")
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "garage/complete",
         vol.Required("vehicle_id"): cv.string,
         vol.Required("item_id"): cv.string,
@@ -126,14 +141,14 @@ async def ws_set_odometer(hass, connection, msg):
 )
 @websocket_api.async_response
 async def ws_complete(hass, connection, msg):
-    from .logic import parse_date
+    from .logic import parse_date, parse_month_end
 
     ok = await _manager(hass).async_complete(
         msg["vehicle_id"],
         msg["item_id"],
         parse_date(msg.get("date")),
         _opt_number(msg.get("km")),
-        parse_date(msg.get("next_date")),
+        parse_month_end(msg.get("next_date")) if msg["item_id"] == "tuv" else parse_date(msg.get("next_date")),
         _opt_number(msg.get("next_km")),
         msg["note"],
     )
@@ -160,7 +175,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     digest = await hass.async_add_executor_job(_file_hash, card_file)
     add_extra_js_url(hass, f"{CARD_URL}?v={FRONTEND_VERSION}-{digest}")
 
-    for command in (ws_subscribe, ws_save_vehicle, ws_delete_vehicle, ws_save_settings, ws_set_odometer, ws_complete):
+    for command in (ws_subscribe, ws_save_vehicle, ws_delete_vehicle, ws_save_settings, ws_set_odometer, ws_set_insurance_start, ws_complete):
         websocket_api.async_register_command(hass, command)
 
     def find(call: ServiceCall) -> dict:
@@ -201,6 +216,22 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         DOMAIN,
         "set_odometer",
         handle_set_odometer,
+        schema=vol.Schema(
+            {
+                vol.Required("vehicle"): cv.string,
+                vol.Required("km"): vol.All(vol.Coerce(float), vol.Range(min=0, max=10_000_000)),
+            }
+        ),
+    )
+    async def handle_set_insurance_start(call: ServiceCall) -> None:
+        vehicle = find(call)
+        if not await _manager(hass).async_set_insurance_start(vehicle["id"], call.data["km"]):
+            raise ServiceValidationError(f"Für „{vehicle['name']}“ ist keine Versicherung eingerichtet.")
+
+    hass.services.async_register(
+        DOMAIN,
+        "set_insurance_start",
+        handle_set_insurance_start,
         schema=vol.Schema(
             {
                 vol.Required("vehicle"): cv.string,

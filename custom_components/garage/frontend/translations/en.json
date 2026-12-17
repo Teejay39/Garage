@@ -28,7 +28,7 @@
   "confirm_insurance": "Checked or switched your insurance? You will be reminded again before the next deadline.",
   "set_date": "Set a date",
   "edit_insurance": "Edit insurance",
-  "ins_hint": "The policy year rolls over by itself. Change the limit or start values under “Edit”.",
+  "ins_hint": "The insurance year rolls over by itself. At the turn of the year the card asks for the start odometer. Change the limit or start values under “Edit”.",
   "unset": "Date missing",
   "target": "Target: {value}",
   "kind_tuv": "Inspection",
@@ -112,5 +112,15 @@
   "sec_notify": "Phone notifications",
   "set_notify_hint": "Pick the phone for each person. Which people a vehicle notifies is set on the vehicle.",
   "set_notify_none": "No notification",
-  "set_no_persons": "No people found. Add one under Settings → People."
+  "set_no_persons": "No people found. Add one under Settings → People.",
+  "kind_ins_start": "Start odometer",
+  "ins_start_main": "New insurance year from {date}",
+  "ins_start_sub": "Enter the odometer reading at the start of the year.",
+  "ins_start_guess": "Estimated: {km}.",
+  "ins_start_btn": "Enter odometer",
+  "ins_start_help": "Your insurance year started again on {date}. Enter the odometer reading of that day so the annual mileage is right.",
+  "ins_start_label": "Odometer on {date}",
+  "tuv_last_day": "last day today",
+  "f_due_month": "Due in",
+  "set_year": "Year"
 }

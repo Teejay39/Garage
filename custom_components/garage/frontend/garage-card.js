@@ -1,7 +1,7 @@
 /* Garage – Dashboard-Karte für Home Assistant (ohne externe Abhängigkeiten) */
 
 /* Muss zu FRONTEND_VERSION in const.py passen: damit erkennt die Karte, dass der Browser eine alte Version geladen hat */
-const CARD_VERSION = "0.1.1";
+const CARD_VERSION = "0.2.0";
 
 /* ===================== Texte =====================
    Die Texte liegen in translations/<sprache>.json (de.json, en.json, ...). */
@@ -83,6 +83,32 @@ const dayPicker = (value, onChange, lang, labels) => {
   fillDays();
   return h("div", { class: "two" }, mSel, dSel);
 };
+/* Auswahl für einen Monat im Jahr, Wert "JJJJ-MM" oder "" (leer) */
+const monthPicker = (value, onChange, lang, labels) => {
+  const now = new Date().getFullYear();
+  const match = /^(\d{4})-(\d{1,2})/.exec(String(value || ""));
+  let y = match ? Number(match[1]) : 0;
+  let m = match ? Number(match[2]) : 0;
+  const monthName = (i) => { try { return new Date(2024, i, 1).toLocaleString(lang, { month: "long" }); } catch (e) { return String(i + 1); } };
+  const mSel = h("select", { "aria-label": labels.month });
+  const ySel = h("select", { "aria-label": labels.year });
+  const fill = () => {
+    mSel.replaceChildren(h("option", { value: "", text: "–", selected: !m }), ...Array.from({ length: 12 }, (_, i) => h("option", { value: String(i + 1), text: monthName(i), selected: i + 1 === m })));
+    const years = new Set(Array.from({ length: 10 }, (_, i) => now - 1 + i));
+    if (y) years.add(y);
+    ySel.replaceChildren(h("option", { value: "", text: "–", selected: !y }), ...[...years].sort().map((v) => h("option", { value: String(v), text: String(v), selected: v === y })));
+  };
+  const emit = () => onChange(m && y ? `${y}-${pad2(m)}` : "");
+  mSel.addEventListener("change", () => { m = Number(mSel.value) || 0; if (m && !y) { y = now; fill(); } emit(); });
+  ySel.addEventListener("change", () => { y = Number(ySel.value) || 0; if (y && !m) { m = new Date().getMonth() + 1; fill(); } emit(); });
+  fill();
+  const box = h("div", { class: "two" }, mSel, ySel);
+  box.setValue = (v) => {
+    const t = /^(\d{4})-(\d{1,2})/.exec(String(v || ""));
+    y = t ? Number(t[1]) : 0; m = t ? Number(t[2]) : 0; fill();
+  };
+  return box;
+};
 const SEVERITY = { overdue: 0, soon: 1, ok: 2, unset: 3 };
 const CARD_DEFAULTS = { title: "", vehicle: "", show_add: true };
 const BADGE_DEFAULTS = { vehicle: "", icon: "mdi:car-wrench", show_next: true };
@@ -147,7 +173,10 @@ const STYLE = `
   details[open] { padding-bottom: 4px; }
   summary { cursor: pointer; padding: 10px 0; font-size: 0.9rem; font-weight: 500; color: var(--primary-text-color); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-  .chip { padding: 5px 12px; border: 1px solid var(--divider-color); border-radius: 16px; background: transparent; color: var(--primary-text-color); font: inherit; font-size: 0.85rem; cursor: pointer; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 5px; border: 1px solid var(--divider-color); border-radius: 16px; background: transparent; color: var(--primary-text-color); font: inherit; font-size: 0.85rem; cursor: pointer; }
+  .av { flex: none; box-sizing: border-box; width: 24px; height: 24px; border-radius: 50%; object-fit: cover; display: inline-flex; align-items: center; justify-content: center; background: var(--secondary-background-color); color: var(--primary-text-color); font-size: 0.75rem; font-weight: 500; text-transform: uppercase; }
+  .chip[aria-pressed="true"] .av { box-shadow: 0 0 0 2px var(--text-primary-color, #fff); }
+  .who { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
   .chip[aria-pressed="true"] { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
   .custom { margin: 0 0 10px; padding: 10px; border: 1px solid var(--divider-color); border-radius: 8px; }
   .err { margin: 0 0 8px; color: var(--error-color, #db4437); font-size: 0.85rem; }
@@ -173,6 +202,9 @@ class GarageBase extends HTMLElement {
   }
   _fmtDate(iso) {
     try { return parseDay(iso).toLocaleDateString(this._locale(), { day: "2-digit", month: "2-digit", year: "numeric" }); } catch (e) { return String(iso); }
+  }
+  _fmtMonth(iso) {
+    try { return parseDay(iso).toLocaleDateString(this._locale(), { month: "long", year: "numeric" }); } catch (e) { return String(iso); }
   }
   _fmtNum(n) { return Math.round(n).toLocaleString(this._locale()); }
   _km(n) { return `${this._fmtNum(n)} km`; }
@@ -240,6 +272,10 @@ class GarageBase extends HTMLElement {
     let sub = "";
     if (item.status === "unset") {
       main = this._t("unset");
+    } else if (kind === "ins_start") {
+      main = this._t("ins_start_main", { date: this._fmtDate(item.start_date) });
+      sub = this._t("ins_start_sub") + (item.start_km != null ? ` ${this._t("ins_start_guess", { km: this._km(item.start_km) })}` : "");
+      return { label, main, sub, pct: 100 };
     } else if (kind === "ins_km") {
       main = this._t("ins_used", { used: this._fmtNum(item.used), limit: this._fmtNum(item.limit) });
       const bits = [];
@@ -257,13 +293,13 @@ class GarageBase extends HTMLElement {
     } else {
       const parts = [];
       const dateFirst = item.basis !== "km";
-      const dayPart = item.days_left != null ? this._dayText(item.days_left) : "";
+      const dayPart = item.days_left != null ? (kind === "tuv" && item.days_left === 0 ? this._t("tuv_last_day") : this._dayText(item.days_left)) : "";
       const kmPart = this._kmText(item);
       if (dateFirst) parts.push(dayPart, kmPart); else parts.push(kmPart, dayPart);
       main = parts.filter(Boolean)[0] || "";
       const rest = parts.filter(Boolean).slice(1);
       const targets = [];
-      if (item.due_date) targets.push(this._fmtDate(item.due_date));
+      if (item.due_date) targets.push(kind === "tuv" ? this._fmtMonth(item.due_date) : this._fmtDate(item.due_date));
       if (item.due_km != null) targets.push(this._km(item.due_km));
       sub = [...rest.map((x) => x), targets.length ? this._t("target", { value: targets.join(" / ") }) : ""].filter(Boolean).join(" · ");
       if (kind === "ins_change") label = this._t("ins_change_label", { date: this._fmtDate(item.due_date) });
@@ -420,7 +456,9 @@ class GarageCard extends GarageBase {
     if (this._ui.form === key) return this._doneForm(v, item);
     const actions = [];
     const edit = () => this._setUi({ edit: v.id, open: null, form: null });
-    if (item.status === "unset" || item.kind === "ins_km") {
+    if (item.kind === "ins_start") {
+      actions.push(h("button", { type: "button", class: "btn primary", text: this._t("ins_start_btn"), onclick: () => this._setUi({ form: key }) }));
+    } else if (item.status === "unset" || item.kind === "ins_km") {
       actions.push(h("button", { type: "button", class: "btn", text: this._t(item.kind === "ins_km" ? "edit_insurance" : "set_date"), onclick: edit }));
     } else {
       actions.push(h("button", { type: "button", class: "btn primary", text: this._t("done"), onclick: () => this._setUi({ form: key }) }));
@@ -447,21 +485,52 @@ class GarageCard extends GarageBase {
   }
 
   /* ---------- Erledigt-Formular ---------- */
+  _startKmForm(v, item) {
+    const input = h("input", { type: "number", min: "0", step: "1", inputMode: "numeric", value: item.start_km ?? v.odometer ?? "" });
+    const error = h("p", { class: "err", role: "alert", hidden: true });
+    const save = async () => {
+      const km = Number(input.value);
+      if (input.value === "" || !(km >= 0)) { input.focus(); return; }
+      try {
+        await this._call({ type: "garage/set_insurance_start", vehicle_id: v.id, km });
+        this._flash = "";
+        this._setUi({ form: null, open: null });
+      } catch (e) { error.textContent = this._t("save_failed"); error.hidden = false; }
+    };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); });
+    setTimeout(() => input.focus(), 0);
+    return h("div", { class: "panel" },
+      h("p", { text: this._t("ins_start_help", { date: this._fmtDate(item.start_date) }) }),
+      h("label", { class: "fld" }, h("span", { text: this._t("ins_start_label", { date: this._fmtDate(item.start_date) }) }), input),
+      error,
+      h("div", { class: "actions" },
+        h("button", { type: "button", class: "btn primary", text: this._t("save"), onclick: save }),
+        h("button", { type: "button", class: "btn", text: this._t("cancel"), onclick: () => this._setUi({ form: null }) })));
+  }
+
   _doneForm(v, item) {
+    if (item.kind === "ins_start") return this._startKmForm(v, item);
     const cfg = item.kind === "service" ? v.config.service : item.kind === "tuv" ? v.config.tuv : v.config.custom.find((c) => c.id === item.id) || {};
     const date = h("input", { type: "date", value: todayStr() });
     const km = h("input", { type: "number", min: "0", step: "1", value: v.odometer ?? "" });
-    const nextDate = h("input", { type: "date" });
-    const nextKm = h("input", { type: "number", min: "0", step: "1" });
     let touchedDate = false;
+    const monthLabels = { month: this._t("set_month"), year: this._t("set_year") };
+    let nextMonth = "";
+    const nextDate = item.kind === "tuv"
+      ? monthPicker("", (v2) => { nextMonth = v2; touchedDate = true; }, this._lang(), monthLabels)
+      : h("input", { type: "date" });
+    const nextKm = h("input", { type: "number", min: "0", step: "1" });
     let touchedKm = false;
     const recalc = () => {
-      if (!touchedDate) nextDate.value = cfg.interval_months && date.value ? addMonthsStr(date.value, cfg.interval_months) : "";
+      if (!touchedDate) {
+        const calc = cfg.interval_months && date.value ? addMonthsStr(date.value, cfg.interval_months) : "";
+        if (item.kind === "tuv") { nextMonth = calc.slice(0, 7); nextDate.setValue(nextMonth); } else nextDate.value = calc;
+      }
       if (!touchedKm) nextKm.value = cfg.interval_km && km.value !== "" ? String(Number(km.value) + cfg.interval_km) : "";
     };
     date.addEventListener("input", recalc);
     km.addEventListener("input", recalc);
-    nextDate.addEventListener("input", () => { touchedDate = true; });
+    if (item.kind !== "tuv") nextDate.addEventListener("input", () => { touchedDate = true; });
     nextKm.addEventListener("input", () => { touchedKm = true; });
     recalc();
 
@@ -475,7 +544,7 @@ class GarageCard extends GarageBase {
       nodes.push(h("p", { text: this._t("confirm_insurance") }));
     } else if (item.kind === "tuv") {
       nodes.push(h("div", { class: "two" }, field(this._t("done_on"), date), field(this._t("next_date"), nextDate)));
-      collect = () => ({ date: date.value || undefined, next_date: nextDate.value || undefined });
+      collect = () => ({ date: date.value || undefined, next_date: nextMonth || undefined });
     } else {
       nodes.push(h("div", { class: "two" }, field(this._t("done_on"), date), field(this._t("odometer_now"), km)));
       nodes.push(h("div", { class: "two" }, field(this._t("next_date"), nextDate), field(this._t("next_km"), nextKm)));
@@ -497,6 +566,13 @@ class GarageCard extends GarageBase {
   }
 
   /* ---------- Fahrzeug anlegen / bearbeiten ---------- */
+  _avatar(state) {
+    const name = state.attributes?.friendly_name || state.entity_id;
+    const picture = state.attributes?.entity_picture;
+    return picture
+      ? h("img", { class: "av", src: picture, alt: "", loading: "lazy" })
+      : h("span", { class: "av", "aria-hidden": "true", text: String(name).trim().charAt(0) });
+  }
   _personStates() {
     return Object.values(this._hass?.states || {}).filter((s) => s.entity_id.startsWith("person."));
   }
@@ -536,7 +612,7 @@ class GarageCard extends GarageBase {
     const notifyRows = persons.length
       ? persons.map((st) => {
           const current = draft.notify[st.entity_id] || "";
-          return h("label", { class: "pers" }, h("span", { text: st.attributes.friendly_name || st.entity_id }),
+          return h("label", { class: "pers" }, h("span", { class: "who" }, this._avatar(st), h("span", { text: st.attributes.friendly_name || st.entity_id })),
             h("select", { onchange: (e) => { if (e.target.value) draft.notify[st.entity_id] = e.target.value; else delete draft.notify[st.entity_id]; } },
               h("option", { value: "", text: this._t("set_notify_none"), selected: !current }),
               this._notifyServices(current).map((id) => h("option", { value: id, text: id, selected: id === current }))));
@@ -603,7 +679,8 @@ class GarageCard extends GarageBase {
     const section = (title, ...kids) => h("details", { open: isNew }, h("summary", { text: title }), kids);
 
     const persons = h("div", { class: "chips" }, this._personStates().map((s) => {
-      const chip = h("button", { type: "button", class: "chip", "aria-pressed": String(draft.persons.includes(s.entity_id)), text: s.attributes.friendly_name || s.entity_id });
+      const chip = h("button", { type: "button", class: "chip", "aria-pressed": String(draft.persons.includes(s.entity_id)) },
+        this._avatar(s), h("span", { text: s.attributes.friendly_name || s.entity_id }));
       chip.addEventListener("click", () => {
         const i = draft.persons.indexOf(s.entity_id);
         if (i >= 0) draft.persons.splice(i, 1); else draft.persons.push(s.entity_id);
@@ -658,7 +735,10 @@ class GarageCard extends GarageBase {
       h("div", { class: "two" }, field(draft, "odometer", this._t("f_odometer"), "number", { min: "0" }), field(draft, "est_year_km", this._t("f_est_year"), "number", { min: "0" })),
       h("label", { class: "fld" }, h("span", { text: this._t("f_helper") }), entitySelect),
       section(this._t("sec_tuv"), check(draft.tuv, "enabled", this._t("f_enabled")),
-        h("div", { class: "two" }, field(draft.tuv, "due_date", this._t("f_due_date"), "date"), field(draft.tuv, "interval_months", this._t("f_interval_months"), "number"))),
+        h("div", { class: "two" },
+          h("div", { class: "fld" }, h("span", { text: this._t("f_due_month") }),
+            monthPicker(draft.tuv.due_date, (v2) => { draft.tuv.due_date = v2; }, this._lang(), { month: this._t("set_month"), year: this._t("set_year") })),
+          field(draft.tuv, "interval_months", this._t("f_interval_months"), "number"))),
       section(this._t("sec_service"), check(draft.service, "enabled", this._t("f_enabled")),
         h("div", { class: "two" }, field(draft.service, "due_date", this._t("f_due_date"), "date"), field(draft.service, "due_km", this._t("f_due_km"), "number")),
         h("div", { class: "two" }, field(draft.service, "interval_months", this._t("f_interval_months"), "number"), field(draft.service, "interval_km", this._t("f_interval_km"), "number"))),
