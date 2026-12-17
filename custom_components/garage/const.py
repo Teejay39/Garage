@@ -32,6 +32,6 @@ EVENT_REMINDER = f"{DOMAIN}_reminder"
 
 PLATFORMS = ["sensor", "binary_sensor"]
 
-FRONTEND_VERSION = "0.3.0"
+FRONTEND_VERSION = "0.3.1"
 CARD_URL = "/garage_static/garage-card.js"
 TEXTS_URL = "/garage_static/translations"

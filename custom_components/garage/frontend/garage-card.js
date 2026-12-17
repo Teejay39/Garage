@@ -1,7 +1,7 @@
 /* Garage – Dashboard-Karte für Home Assistant (ohne externe Abhängigkeiten) */
 
 /* Muss zu FRONTEND_VERSION in const.py passen: damit erkennt die Karte, dass der Browser eine alte Version geladen hat */
-const CARD_VERSION = "0.3.0";
+const CARD_VERSION = "0.3.1";
 
 /* ===================== Texte =====================
    Die Texte liegen in translations/<sprache>.json (de.json, en.json, ...). */
@@ -123,6 +123,7 @@ const BADGE_DEFAULTS = { vehicle: "", icon: "mdi:car-wrench", show_next: true };
 
 /* ===================== Stil ===================== */
 const STYLE = `
+  [hidden] { display: none !important; }
   :host { display: block; }
   ha-card { padding: 16px; box-sizing: border-box; }
   .head { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 1.1rem; font-weight: 500; color: var(--primary-text-color); }

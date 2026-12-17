@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- **Fixed:** An empty bar with an orange border showed at the top of the card although there was nothing to report. The "card was updated" notice was meant to be hidden but its styling overrode that. It now only appears when the browser really has an older card, with the **Reload** button.
+
 ## 0.3.0
 
 - **New:** **Tire inventory** per vehicle. In the vehicle form (section **Tire inventory**) you add every tire set you own: name, type (winter, summer, all-season), size and the **month they were made**. The DOT number from the sidewall fills the month for you (2321 = week 23 of 2021).
