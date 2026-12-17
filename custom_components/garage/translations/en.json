@@ -14,7 +14,7 @@
     "step": {
       "init": {
         "title": "Garage – settings",
-        "description": "General settings. The tire season applies to all vehicles: winter tires from the first day, summer tires from the second (format MM-DD, e.g. 10-15).",
+        "description": "General settings. The tire season applies to all vehicles: winter tires from the first day, summer tires from the second (format MM-DD, e.g. 10-15). It is easier with the cog at the top of the Garage card.",
         "data": {
           "language": "Language of the card and notifications",
           "lead_days": "Warn … days before due",

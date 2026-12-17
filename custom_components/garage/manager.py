@@ -226,6 +226,68 @@ class GarageManager:
     def summer_md(self) -> tuple[int, int]:
         return parse_md(self._opt(CONF_SUMMER_FROM, DEFAULT_SUMMER_FROM), DEFAULT_SUMMER_FROM)
 
+    def settings_view(self) -> dict[str, Any]:
+        """Alle Einstellungen für die Karte (mit Standardwerten)."""
+        reminder = self.reminder_time
+        return {
+            "language": self._opt(CONF_LANGUAGE, DEFAULT_LANGUAGE),
+            "lead_days": self.lead_days,
+            "lead_km": self.lead_km,
+            "reminder_time": f"{reminder.hour:02d}:{reminder.minute:02d}",
+            "overdue_repeat_days": self.overdue_repeat,
+            "winter_from": f"{self.winter_md[0]:02d}-{self.winter_md[1]:02d}",
+            "summer_from": f"{self.summer_md[0]:02d}-{self.summer_md[1]:02d}",
+            "notify": dict(self._opt(CONF_NOTIFY, {})),
+        }
+
+    def save_settings(self, data: dict[str, Any]) -> str | None:
+        """Prüft und speichert Einstellungen. Gibt None zurück oder einen Fehlercode."""
+        options = dict(self.entry.options)
+
+        if "language" in data:
+            if data["language"] not in ("auto", "de", "en"):
+                return "invalid_language"
+            options[CONF_LANGUAGE] = data["language"]
+
+        for key, option, low, high in (
+            ("lead_days", CONF_LEAD_DAYS, 1, 365),
+            ("lead_km", CONF_LEAD_KM, 0, 20000),
+            ("overdue_repeat_days", CONF_OVERDUE_REPEAT, 0, 90),
+        ):
+            if key in data:
+                try:
+                    number = int(float(data[key]))
+                except (TypeError, ValueError):
+                    return f"invalid_{key}"
+                if not low <= number <= high:
+                    return f"invalid_{key}"
+                options[option] = number
+
+        if "reminder_time" in data:
+            parsed = dt_util.parse_time(str(data["reminder_time"]))
+            if parsed is None:
+                return "invalid_reminder_time"
+            options[CONF_REMINDER_TIME] = f"{parsed.hour:02d}:{parsed.minute:02d}:00"
+
+        for key, option in (("winter_from", CONF_WINTER_FROM), ("summer_from", CONF_SUMMER_FROM)):
+            if key in data:
+                if not valid_md(data[key]):
+                    return f"invalid_{key}"
+                month, day = str(data[key]).strip().split("-")
+                options[option] = f"{int(month):02d}-{int(day):02d}"
+
+        if "notify" in data:
+            known_persons = {s.entity_id for s in self.hass.states.async_all("person")}
+            notify: dict[str, str] = {}
+            for person_id, service in (data["notify"] or {}).items():
+                service = str(service or "").strip()
+                if service and service != "none" and (person_id in known_persons or person_id in self._opt(CONF_NOTIFY, {})):
+                    notify[person_id] = service if service.startswith("notify.") else f"notify.{service}"
+            options[CONF_NOTIFY] = notify
+
+        self.hass.config_entries.async_update_entry(self.entry, options=options)
+        return None
+
     def person_name(self, person_id: str) -> str:
         state = self.hass.states.get(person_id)
         return state.name if state else person_id
@@ -254,6 +316,11 @@ class GarageManager:
         if signature != self._structure:  # neue/umbenannte Fahrzeuge brauchen neue Entitäten
             self._structure = signature
             self.hass.config_entries.async_schedule_reload(self.entry.entry_id)
+
+    @callback
+    def async_signal(self) -> None:
+        """Karte und Sensoren neu zeichnen lassen (z. B. nach geänderten Einstellungen)."""
+        async_dispatcher_send(self.hass, SIGNAL_UPDATED)
 
     async def async_flush(self) -> None:
         await self._store.async_save(self._data_to_save())
@@ -460,10 +527,7 @@ class GarageManager:
         return {
             "vehicles": [self.vehicle_view(v, today) for v in self.vehicles.values()],
             "language": self._opt(CONF_LANGUAGE, DEFAULT_LANGUAGE),
-            "lead_days": self.lead_days,
-            "lead_km": self.lead_km,
-            "winter_from": self._opt(CONF_WINTER_FROM, DEFAULT_WINTER_FROM),
-            "summer_from": self._opt(CONF_SUMMER_FROM, DEFAULT_SUMMER_FROM),
+            "settings": self.settings_view(),
             "version": FRONTEND_VERSION,
         }
 

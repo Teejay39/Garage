@@ -280,3 +280,71 @@ async def test_insurance_year_rolls_over(hass):
     await mgr.async_maintenance()
     ins = mgr.vehicles[vid]["insurance"]
     assert ins["start_date"] > iso(-370) and ins["start_km"] is not None
+
+
+async def test_settings_via_websocket(hass, hass_ws_client):
+    entry = await setup_entry(hass)
+    mgr = hass.data[DOMAIN]
+    client = await hass_ws_client(hass)
+
+    async def send(msg_id, settings):
+        await client.send_json({"id": msg_id, "type": "garage/save_settings", "settings": settings})
+        while True:  # zwischendurch kommen Ereignisse
+            message = await client.receive_json()
+            if message["type"] == "result" and message["id"] == msg_id:
+                return message
+
+    view = mgr.settings_view()
+    assert view["reminder_time"] == "00:00" and view["winter_from"] == "10-15" and view["lead_days"] == 30
+
+    result = await send(1, {
+        "language": "en", "lead_days": "45", "lead_km": 1500, "reminder_time": "07:30",
+        "overdue_repeat_days": "3", "winter_from": "11-1", "summer_from": "03-20",
+        "notify": {"person.till": "mobile_app_till", "person.gibtsnicht": "notify.x"},
+    })
+    assert result["success"]
+    await hass.async_block_till_done()
+    assert hass.data[DOMAIN] is mgr  # kein Neuladen nötig
+    options = entry.options
+    assert options["language"] == "en" and options["lead_days"] == 45 and options["lead_km"] == 1500
+    assert options["reminder_time"] == "07:30:00" and options["overdue_repeat_days"] == 3
+    assert options["winter_from"] == "11-01" and options["summer_from"] == "03-20"
+    assert options[CONF_NOTIFY] == {"person.till": "notify.mobile_app_till"}  # Dienst ergänzt, Unbekannte entfernt
+    view = mgr.settings_view()
+    assert view["reminder_time"] == "07:30" and mgr.snapshot()["settings"]["lead_days"] == 45
+
+    # Ungültige Werte werden abgelehnt und ändern nichts
+    for bad in ({"winter_from": "13-45"}, {"reminder_time": "abc"}, {"lead_days": 0}, {"language": "xx"}, {"overdue_repeat_days": -1}):
+        result = await send(2, bad)
+        assert result["success"] is False, bad
+    assert entry.options["winter_from"] == "11-01" and entry.options["lead_days"] == 45
+
+    # Handy entfernen
+    assert (await send(3, {"notify": {"person.till": ""}}))["success"]
+    assert entry.options[CONF_NOTIFY] == {}
+
+
+async def test_settings_change_applies_without_reload(hass):
+    notify = async_mock_service(hass, "notify", "mobile_app_till")
+    await setup_entry(hass, {"lead_days": 5})
+    vid = await add_vehicle(hass, odometer=1, tuv={"due_date": iso(20)})
+    await hass.data[DOMAIN].async_maintenance()
+    assert len(notify) == 0  # 20 Tage sind noch nicht "bald" (5 Tage Vorlauf)
+    assert hass.data[DOMAIN].save_settings({"lead_days": 30}) is None
+    await hass.async_block_till_done()
+    assert hass.data[DOMAIN].vehicles[vid]["tuv"]["due_date"] == iso(20)
+    assert len(notify) == 1  # jetzt "bald": die Erinnerung kommt sofort
+
+
+async def test_card_file_is_served_and_registered(hass, hass_client_no_auth):
+    from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
+
+    await setup_entry(hass)
+    urls = hass.data[DATA_EXTRA_MODULE_URL].urls
+    assert any(u.startswith("/garage_static/garage-card.js?v=") for u in urls), urls
+    client = await hass_client_no_auth()
+    response = await client.get("/garage_static/garage-card.js")
+    assert response.status == 200
+    assert "garage-card" in await response.text()
+    response = await client.get("/garage_static/translations/de.json")
+    assert response.status == 200

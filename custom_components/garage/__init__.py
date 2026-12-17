@@ -84,6 +84,21 @@ def ws_delete_vehicle(hass, connection, msg):
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "garage/save_settings",
+        vol.Required("settings"): dict,
+    }
+)
+@callback
+def ws_save_settings(hass, connection, msg):
+    error = _manager(hass).save_settings(msg["settings"])
+    if error is None:
+        connection.send_result(msg["id"])
+    else:
+        connection.send_error(msg["id"], error, f"Invalid setting: {error}")
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "garage/set_odometer",
         vol.Required("vehicle_id"): cv.string,
         vol.Required("km"): vol.All(vol.Coerce(float), vol.Range(min=0, max=10_000_000)),
@@ -145,7 +160,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     digest = await hass.async_add_executor_job(_file_hash, card_file)
     add_extra_js_url(hass, f"{CARD_URL}?v={FRONTEND_VERSION}-{digest}")
 
-    for command in (ws_subscribe, ws_save_vehicle, ws_delete_vehicle, ws_set_odometer, ws_complete):
+    for command in (ws_subscribe, ws_save_vehicle, ws_delete_vehicle, ws_save_settings, ws_set_odometer, ws_complete):
         websocket_api.async_register_command(hass, command)
 
     def find(call: ServiceCall) -> dict:
@@ -221,14 +236,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     mgr.retrack()
     entry.async_on_unload(mgr.async_stop)
-    entry.async_on_unload(entry.add_update_listener(_async_reload))
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     entry.async_on_unload(async_track_time_interval(hass, mgr.async_maintenance, timedelta(minutes=15)))
     await mgr.async_maintenance()  # übernimmt auch die aktuellen Werte der Kilometer-Helfer
     return True
 
 
-async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    await hass.config_entries.async_reload(entry.entry_id)
+async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Einstellungen werden live gelesen, ein Neuladen ist nicht nötig."""
+    mgr = hass.data.get(DOMAIN)
+    if mgr is not None:
+        mgr.async_signal()
+        await mgr.async_maintenance()
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

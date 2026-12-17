@@ -14,7 +14,7 @@
     "step": {
       "init": {
         "title": "Garage – Einstellungen",
-        "description": "Allgemeine Einstellungen. Die Reifensaison gilt für alle Fahrzeuge: Winterreifen ab dem ersten, Sommerreifen ab dem zweiten Tag (Format MM-TT, z. B. 10-15).",
+        "description": "Allgemeine Einstellungen. Die Reifensaison gilt für alle Fahrzeuge: Winterreifen ab dem ersten, Sommerreifen ab dem zweiten Tag (Format MM-TT, z. B. 10-15). Einfacher geht es mit dem Zahnrad oben in der Garage-Karte.",
         "data": {
           "language": "Sprache der Karte und der Benachrichtigungen",
           "lead_days": "Vorwarnung … Tage vor Fälligkeit",

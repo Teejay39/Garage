@@ -13,7 +13,7 @@ The card and the notifications are available in **English and German**, and more
 - **Service:** due by date, by odometer or both (for example every 12 months or 15,000 km, whichever comes first)
 - **Custom items** such as an oil change, brake fluid or a vignette, with their own date and/or kilometres
 - **Tires:** only what you asked for, the change between winter and summer tires. The card knows the season from the date
-  (winter tires from 15 Oct, summer tires from 15 Apr, both configurable) and warns when the wrong set is mounted
+  (winter tires from 15 Oct, summer tires from 15 Apr, both configurable in the cog menu) and warns when the wrong set is mounted
 - **Insurance:**
   - the **annual mileage limit** with a progress bar, a warning at 90 % and a message when you will exceed it
     (the policy year rolls over by itself)
@@ -102,20 +102,22 @@ for the vehicle and the forecast uses that.
 
 ## Settings
 
-**Settings → Devices & services → Garage → Configure** (two steps)
+Press the **cog** at the top of the card. Everything is set there and applies at once:
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Language | Automatic | Card and notifications: automatic (same as Home Assistant), Deutsch or English |
-| Warn … days before due | 30 | Lead time for items with a date |
-| Warn … km before due | 1000 | Lead distance for items with kilometres |
 | Time of the reminders | 09:00 | Time of day the reminders are sent |
-| Overdue: repeat every … days | 7 | `0` = only once |
-| Winter tires from | `10-15` | Day the winter tires are due (`MM-DD`) |
-| Summer tires from | `04-15` | Day the summer tires are due (`MM-DD`) |
-| Notification service per person | none | Second step: pick the person's phone from the list |
+| Warn … days before | 30 | Lead time for items with a date |
+| Warn … km before | 1000 | Lead distance for items with kilometres |
+| When overdue: remind every … days | 7 | `0` = only once |
+| Winter tires from | 15 October | Day the winter tires are due (month and day) |
+| Summer tires from | 15 April | Day the summer tires are due (month and day) |
+| Phone notifications | none | Per person: pick the phone's notification service from the list |
 
-You choose the people to notify for each vehicle in the card. Notifications go to the phones you set in the second step.
+You choose the people to notify for each vehicle in the vehicle form. Notifications go to the phones you set here.
+
+The same settings are also available under **Settings → Devices & services → Garage → Configure**.
 
 ## Entities
 
