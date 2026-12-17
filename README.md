@@ -7,6 +7,8 @@ A vehicle card for your Home Assistant dashboard. It keeps track of the **inspec
 what is due soon, and sends a push notification before it is.
 The card and the notifications are available in **English and German**, and more languages can be added with a single file.
 
+<p align="center"><img src="docs/images/card.png" alt="The Garage card with two vehicles" width="400"></p>
+
 ## Features
 
 - **Inspection (TÜV / MOT):** due **month** and interval (24 months by default), no day needed. Tick it off and the next month is set for you
@@ -53,6 +55,12 @@ The card and the notifications are available in **English and German**, and more
 
 The card loads itself, no dashboard resource needs to be added.
 
+### Ticking something off
+
+Tap an item, press **Done** and confirm the date and the odometer. The next due date and kilometres are filled in from the interval, so one tap is usually enough.
+
+<p align="center"><img src="docs/images/card-done.png" alt="Ticking off a service" width="400"></p>
+
 ## Card options
 
 ```yaml
@@ -72,12 +80,16 @@ show_add: true     # show the "Add vehicle" button
 ## Mini display
 
 `custom:garage-badge` is a tiny read-only card that shows whether anything is due soon or overdue.
+It is green when everything is fine (and then tells you what comes next), orange when something is due soon and red when something is overdue.
+
+<p align="center"><img src="docs/images/mini-display.png" alt="The mini display in its four states" width="560"></p>
+
 Add it with **Add card**, search for `mini` or `Garage`, or by hand:
 
 ```yaml
 type: custom:garage-badge
 vehicle: Passat          # empty = all vehicles
-show_next: true          # also show what is due next
+show_next: true          # also show what is due next (when all is fine too)
 icon: mdi:car-wrench
 tap_action:
   action: navigate
@@ -107,6 +119,8 @@ for the vehicle and the forecast uses that.
 ## Settings
 
 Press the **cog** at the top of the card. Everything is set there and applies at once:
+
+<p align="center"><img src="docs/images/card-settings.png" alt="The settings in the card" width="400"></p>
 
 | Setting | Default | Meaning |
 | --- | --- | --- |

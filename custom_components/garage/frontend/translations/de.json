@@ -145,5 +145,6 @@
   "f_tire_hint": "Die DOT-Nummer steht an der Reifenflanke: die letzten vier Ziffern sind Woche und Jahr, 2321 = 23. Woche 2021. Leer gelassen gilt das Höchstalter aus den Einstellungen.",
   "add_tire_set": "Reifensatz hinzufügen",
   "set_tire_age": "Reifen: Höchstalter in Jahren",
-  "set_tire_age_hint": "Hersteller raten, Reifen ab etwa 6 Jahren prüfen zu lassen und nach spätestens 10 Jahren zu tauschen."
+  "set_tire_age_hint": "Hersteller raten, Reifen ab etwa 6 Jahren prüfen zu lassen und nach spätestens 10 Jahren zu tauschen.",
+  "badge_next": "Nächstes: {item}"
 }

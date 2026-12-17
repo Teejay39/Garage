@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.3
+
+- **Changed:** The mini display now looks like the standard tiles: the icon sits in a round, tinted circle (green, orange or red).
+- **Fixed:** Opening the settings in the card showed the word "null" at the top right.
+- **Fixed:** In the settings, the month names of the tire change dates were cut off. They are shown short now (Oct, Apr).
+- **Changed:** The mini display says "Tire change" instead of "Tires: winter tires on".
+- **Docs:** Screenshots in the README (made with invented example vehicles).
+- **Changed:** When everything is fine, the mini display now also shows what is coming up next, e.g. "Next: Service in 1 month". It still follows the option **Show next due items**.
+
 ## 0.3.2
 
 - **Changed:** The bar of the insurance mileage now shows how much you have driven (27,782 of 40,000 km = 70 % full), so it matches the text.

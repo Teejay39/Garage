@@ -22,10 +22,10 @@ def _enable(enable_custom_integrations):
 
 
 async def setup_entry(hass, options=None):
-    hass.states.async_set("person.till", "home", {"friendly_name": "Till"})
+    hass.states.async_set("person.alex", "home", {"friendly_name": "Alex"})
     entry = MockConfigEntry(
         domain=DOMAIN, data={},
-        options={CONF_REMINDER_TIME: "00:00:00", CONF_NOTIFY: {"person.till": "notify.mobile_app_till"}, **(options or {})},
+        options={CONF_REMINDER_TIME: "00:00:00", CONF_NOTIFY: {"person.alex": "notify.mobile_app_alex"}, **(options or {})},
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -52,7 +52,7 @@ def entity_id(hass, entry, vehicle_id, key, domain="sensor"):
 
 async def add_vehicle(hass, **data):
     mgr = hass.data[DOMAIN]
-    vid = mgr.save_vehicle({"name": "Passat", "plate": "MEI TJ 923", "persons": ["person.till"], **data})
+    vid = mgr.save_vehicle({"name": "Passat", "plate": "AB CD 123", "persons": ["person.alex"], **data})
     await hass.async_block_till_done()  # Entitäten werden per Neuladen angelegt
     return vid
 
@@ -156,7 +156,7 @@ async def test_odometer_helper_two_way(hass):
     await hass.async_block_till_done()
     assert mgr.vehicles[vid]["odometer"] == 90500
 
-    await hass.services.async_call(DOMAIN, "set_odometer", {"vehicle": "mei tj 923", "km": 91000}, blocking=True)
+    await hass.services.async_call(DOMAIN, "set_odometer", {"vehicle": "ab cd 123", "km": 91000}, blocking=True)
     assert mgr.vehicles[vid]["odometer"] == 91000
     assert float(hass.states.get("input_number.km").state) == 91000  # in den Helfer zurückgeschrieben
 
@@ -199,7 +199,7 @@ async def test_tires_and_insurance_completion(hass):
 
 async def test_reminders_soon_then_overdue(hass, freezer):
     freezer.move_to(FROZEN)
-    notify = async_mock_service(hass, "notify", "mobile_app_till")
+    notify = async_mock_service(hass, "notify", "mobile_app_alex")
     events = async_capture_events(hass, EVENT_REMINDER)
     await setup_entry(hass)
     vid = await add_vehicle(hass, odometer=1000, tuv={"due_date": "2026-12"})
@@ -235,7 +235,7 @@ async def test_reminder_waits_for_reminder_time(hass, freezer):
     def local(hour):
         return dt_util.as_utc(datetime(2026, 12, 17, hour, 0, tzinfo=dt_util.DEFAULT_TIME_ZONE))
 
-    notify = async_mock_service(hass, "notify", "mobile_app_till")
+    notify = async_mock_service(hass, "notify", "mobile_app_alex")
     freezer.move_to(local(8))
     await setup_entry(hass, {CONF_REMINDER_TIME: "09:00:00"})
     await add_vehicle(hass, odometer=1, tuv={"due_date": iso(5)})
@@ -248,7 +248,7 @@ async def test_reminder_waits_for_reminder_time(hass, freezer):
 
 
 async def test_unset_items_do_not_notify_and_input_is_cleaned(hass):
-    notify = async_mock_service(hass, "notify", "mobile_app_till")
+    notify = async_mock_service(hass, "notify", "mobile_app_alex")
     await setup_entry(hass)
     vid = await add_vehicle(
         hass, odometer="12.7", est_year_km="abc",
@@ -268,7 +268,7 @@ async def test_unset_items_do_not_notify_and_input_is_cleaned(hass):
 
 
 async def test_insurance_mileage_reminder(hass):
-    notify = async_mock_service(hass, "notify", "mobile_app_till")
+    notify = async_mock_service(hass, "notify", "mobile_app_alex")
     await setup_entry(hass)
     vid = await add_vehicle(
         hass, odometer=14000, tuv={"enabled": False}, service={"enabled": False},
@@ -312,7 +312,7 @@ async def test_settings_via_websocket(hass, hass_ws_client):
     result = await send(1, {
         "language": "en", "lead_days": "45", "lead_km": 1500, "reminder_time": "07:30",
         "overdue_repeat_days": "3", "winter_from": "11-1", "summer_from": "03-20",
-        "notify": {"person.till": "mobile_app_till", "person.gibtsnicht": "notify.x"},
+        "notify": {"person.alex": "mobile_app_alex", "person.gibtsnicht": "notify.x"},
     })
     assert result["success"]
     await hass.async_block_till_done()
@@ -321,7 +321,7 @@ async def test_settings_via_websocket(hass, hass_ws_client):
     assert options["language"] == "en" and options["lead_days"] == 45 and options["lead_km"] == 1500
     assert options["reminder_time"] == "07:30:00" and options["overdue_repeat_days"] == 3
     assert options["winter_from"] == "11-01" and options["summer_from"] == "03-20"
-    assert options[CONF_NOTIFY] == {"person.till": "notify.mobile_app_till"}  # Dienst ergänzt, Unbekannte entfernt
+    assert options[CONF_NOTIFY] == {"person.alex": "notify.mobile_app_alex"}  # Dienst ergänzt, Unbekannte entfernt
     view = mgr.settings_view()
     assert view["reminder_time"] == "07:30" and mgr.snapshot()["settings"]["lead_days"] == 45
 
@@ -332,13 +332,13 @@ async def test_settings_via_websocket(hass, hass_ws_client):
     assert entry.options["winter_from"] == "11-01" and entry.options["lead_days"] == 45
 
     # Handy entfernen
-    assert (await send(3, {"notify": {"person.till": ""}}))["success"]
+    assert (await send(3, {"notify": {"person.alex": ""}}))["success"]
     assert entry.options[CONF_NOTIFY] == {}
 
 
 async def test_settings_change_applies_without_reload(hass, freezer):
     freezer.move_to(FROZEN)
-    notify = async_mock_service(hass, "notify", "mobile_app_till")
+    notify = async_mock_service(hass, "notify", "mobile_app_alex")
     await setup_entry(hass, {"lead_days": 5})
     vid = await add_vehicle(hass, odometer=1, tuv={"due_date": "2026-12-31"})
     await hass.data[DOMAIN].async_maintenance()
@@ -402,7 +402,7 @@ async def test_tuv_texts_show_the_month(hass, freezer):
 
 async def test_insurance_year_asks_for_start_km(hass, freezer):
     freezer.move_to(FROZEN)
-    notify = async_mock_service(hass, "notify", "mobile_app_till")
+    notify = async_mock_service(hass, "notify", "mobile_app_alex")
     events = async_capture_events(hass, EVENT_REMINDER)
     await setup_entry(hass)
     vid = await add_vehicle(
@@ -496,7 +496,7 @@ async def test_there_is_no_separate_options_dialog(hass):
     assert entry.supports_options is False  # alle Einstellungen liegen im Zahnrad der Karte
 async def test_tire_inventory_items_and_reminders(hass, freezer):
     freezer.move_to(FROZEN)
-    notify = async_mock_service(hass, "notify", "mobile_app_till")
+    notify = async_mock_service(hass, "notify", "mobile_app_alex")
     events = async_capture_events(hass, EVENT_REMINDER)
     await setup_entry(hass)
     vid = await add_vehicle(

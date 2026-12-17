@@ -1,7 +1,7 @@
 /* Garage – Dashboard-Karte für Home Assistant (ohne externe Abhängigkeiten) */
 
 /* Muss zu FRONTEND_VERSION in const.py passen: damit erkennt die Karte, dass der Browser eine alte Version geladen hat */
-const CARD_VERSION = "0.3.2";
+const CARD_VERSION = "0.3.3";
 
 /* ===================== Texte =====================
    Die Texte liegen in translations/<sprache>.json (de.json, en.json, ...). */
@@ -69,7 +69,7 @@ const pad2 = (n) => String(n).padStart(2, "0");
 /* Auswahl für einen Tag im Jahr (Monat + Tag), Wert "MM-TT" */
 const dayPicker = (value, onChange, lang, labels) => {
   let [m, d] = /^\d{1,2}-\d{1,2}$/.test(String(value || "")) ? String(value).split("-").map(Number) : [1, 1];
-  const monthName = (i) => { try { return new Date(2024, i, 1).toLocaleString(lang, { month: "long" }); } catch (e) { return String(i + 1); } };
+  const monthName = (i) => { try { return new Date(2024, i, 1).toLocaleString(lang, { month: "short" }); } catch (e) { return String(i + 1); } };
   const mSel = h("select", { "aria-label": labels.month }, Array.from({ length: 12 }, (_, i) => h("option", { value: String(i + 1), text: monthName(i), selected: i + 1 === m })));
   const dSel = h("select", { "aria-label": labels.day });
   const fillDays = () => {
@@ -81,7 +81,7 @@ const dayPicker = (value, onChange, lang, labels) => {
   mSel.addEventListener("change", () => { m = Number(mSel.value); fillDays(); emit(); });
   dSel.addEventListener("change", () => { d = Number(dSel.value); emit(); });
   fillDays();
-  return h("div", { class: "two" }, mSel, dSel);
+  return h("div", { class: "md" }, mSel, dSel);
 };
 /* Auswahl für einen Monat im Jahr, Wert "JJJJ-MM" oder "" (leer) */
 const monthPicker = (value, onChange, lang, labels) => {
@@ -166,6 +166,7 @@ const STYLE = `
   .fld { display: flex; flex-direction: column; gap: 3px; margin: 0 0 10px; font-size: 0.8rem; color: var(--secondary-text-color); }
   .fld input, .fld select { box-sizing: border-box; width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--divider-color); border-radius: 8px; background: var(--card-background-color, #fff); color: var(--primary-text-color); font: inherit; font-size: 0.9rem; }
   .fld input:focus, .fld select:focus { outline: 2px solid var(--primary-color); outline-offset: 0; }
+  .md { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 6px; }
   .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
   .chk { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 0.9rem; color: var(--primary-text-color); cursor: pointer; }
   .chk input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary-color); }
@@ -189,14 +190,15 @@ const STYLE = `
   .chip[aria-pressed="true"] { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
   .custom { margin: 0 0 10px; padding: 10px; border: 1px solid var(--divider-color); border-radius: 8px; }
   .err { margin: 0 0 8px; color: var(--error-color, #db4437); font-size: 0.85rem; }
-  .badge { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 10px 12px; border: 0; background: none; font: inherit; text-align: left; color: var(--primary-text-color); }
+  .badge { --c: var(--success-color, #43a047); display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; padding: 10px 12px; border: 0; background: none; font: inherit; text-align: left; color: var(--primary-text-color); }
   button.badge { cursor: pointer; }
-  .badge ha-icon { --mdc-icon-size: 26px; flex: none; }
-  .badge.ok ha-icon { color: var(--success-color, #43a047); }
-  .badge.soon ha-icon { color: var(--warning-color, #ffa600); }
-  .badge.overdue ha-icon { color: var(--error-color, #db4437); }
-  .badge .t1 { display: block; font-size: 0.95rem; font-weight: 500; }
-  .badge .t2 { display: block; font-size: 0.78rem; color: var(--secondary-text-color); }
+  .badge.soon { --c: var(--warning-color, #ffa600); }
+  .badge.overdue { --c: var(--error-color, #db4437); }
+  .badge .bubble { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; color: var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); }
+  .badge .bubble ha-icon { --mdc-icon-size: 20px; }
+  .badge .txt { min-width: 0; }
+  .badge .t1 { display: block; font-size: 0.95rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badge .t2 { display: block; font-size: 0.8rem; color: var(--secondary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 `;
 
@@ -323,6 +325,11 @@ class GarageBase extends HTMLElement {
     return { label, main, sub, pct };
   }
 
+  /* Kurzname für die Mini-Anzeige ("Reifenwechsel" statt "Reifen: Winterreifen montiert") */
+  _shortName(item) {
+    return item.kind === "tires" ? this._t("kind_tires") : this._itemInfo(item).label;
+  }
+
   _sorted(items) {
     return [...items].sort((a, b) => (SEVERITY[a.status] - SEVERITY[b.status]) || ((a.eta_days ?? 1e9) - (b.eta_days ?? 1e9)));
   }
@@ -395,10 +402,10 @@ class GarageCard extends GarageBase {
       h("ha-icon", { icon: "mdi:car" }),
       h("span", { text: title || this._t("title") }),
       h("span", { class: "sp" }),
-      this._ui.settings ? null : h("button", {
+      ...(this._ui.settings ? [] : [h("button", {
         type: "button", class: "icon-btn", title: this._t("settings"), "aria-label": this._t("settings"),
         onclick: () => this._setUi({ settings: true, edit: null, km: null, form: null }),
-      }, h("ha-icon", { icon: "mdi:cog" })),
+      }, h("ha-icon", { icon: "mdi:cog" }))]),
     );
     this._renderUpdate();
 
@@ -882,12 +889,20 @@ class GarageBadge extends GarageBase {
     let detail = "";
     if (this._cfg.show_next && items.length) {
       const sorted = items.sort((a, b) => (SEVERITY[a.i.status] - SEVERITY[b.i.status]) || ((a.i.eta_days ?? 1e9) - (b.i.eta_days ?? 1e9)));
-      detail = sorted.slice(0, 2).map(({ v, i }) => `${vehicles.length > 1 ? `${v.name}: ` : ""}${this._itemInfo(i).label}`).join(" · ");
+      detail = sorted.slice(0, 2).map(({ v, i }) => `${vehicles.length > 1 ? `${v.name}: ` : ""}${this._shortName(i)}`).join(" · ");
+    } else if (this._cfg.show_next && vehicles.length) {
+      // Alles in Ordnung: trotzdem zeigen, was als Nächstes ansteht
+      const upcoming = vehicles.flatMap((v) => v.items.filter((i) => i.status === "ok" && i.eta_days != null).map((i) => ({ v, i })))
+        .sort((a, b) => a.i.eta_days - b.i.eta_days)[0];
+      if (upcoming) {
+        const what = `${vehicles.length > 1 ? `${upcoming.v.name}: ` : ""}${this._shortName(upcoming.i)} ${this._dayText(upcoming.i.eta_days)}`;
+        detail = this._t("badge_next", { item: what });
+      }
     }
     const tap = this._tapAction().action !== "none";
     const inner = [
-      h("ha-icon", { icon: this._cfg.icon || BADGE_DEFAULTS.icon }),
-      h("span", {}, h("span", { class: "t1", text: headline }), detail ? h("span", { class: "t2", text: detail }) : null),
+      h("span", { class: "bubble" }, h("ha-icon", { icon: this._cfg.icon || BADGE_DEFAULTS.icon })),
+      h("span", { class: "txt" }, h("span", { class: "t1", text: headline }), detail ? h("span", { class: "t2", text: detail }) : null),
     ];
     const cls = `badge ${status}`;
     const el = tap
