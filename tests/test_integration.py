@@ -465,7 +465,7 @@ async def test_insurance_start_manual_edit_clears_pending_and_websocket(hass, ha
     assert message["success"] is False
 
 
-async def test_tire_dates_from_options_flow_reach_the_card(hass, freezer):
+async def test_tire_dates_from_settings_reach_the_card(hass, freezer):
     from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
     from custom_components.garage.const import SIGNAL_UPDATED
@@ -478,16 +478,10 @@ async def test_tire_dates_from_options_flow_reach_the_card(hass, freezer):
     def tire_due():
         return next(i for i in mgr.vehicle_items(mgr.vehicles[vid]) if i["id"] == "tires")["due_date"]
 
-    assert tire_due() == "2026-12-10" or tire_due() < "2026-12-11"  # Winterreifen wären seit 15.10. fällig
+    assert tire_due() < "2026-12-11"  # Winterreifen wären seit 15.10. fällig
     signals = []
     unsub = async_dispatcher_connect(hass, SIGNAL_UPDATED, lambda: signals.append(1))
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
-        {"language": "auto", "lead_days": 30, "lead_km": 1000, "reminder_time": "00:00:00", "overdue_repeat_days": 7,
-         "winter_from": "12-20", "summer_from": "04-15"},
-    )
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert mgr.save_settings({"winter_from": "12-20"}) is None
     await hass.async_block_till_done()
     unsub()
     assert entry.options["winter_from"] == "12-20"
@@ -495,3 +489,101 @@ async def test_tire_dates_from_options_flow_reach_the_card(hass, freezer):
     assert signals, "die Karte muss die neuen Daten bekommen"
     assert mgr.snapshot()["settings"]["winter_from"] == "12-20"
     assert tire_due() == "2026-12-20"  # Sommerreifen sind jetzt bis 20.12. richtig
+
+
+async def test_there_is_no_separate_options_dialog(hass):
+    entry = await setup_entry(hass)
+    assert entry.supports_options is False  # alle Einstellungen liegen im Zahnrad der Karte
+async def test_tire_inventory_items_and_reminders(hass, freezer):
+    freezer.move_to(FROZEN)
+    notify = async_mock_service(hass, "notify", "mobile_app_till")
+    events = async_capture_events(hass, EVENT_REMINDER)
+    await setup_entry(hass)
+    vid = await add_vehicle(
+        hass, odometer=1, tuv={"enabled": False}, service={"enabled": False},
+        tires={"enabled": True, "current": "winter"},
+        tire_sets=[
+            {"id": "w1", "name": "Winter Conti", "season": "winter", "size": "205/55 R16", "made": "2021-06"},
+            {"id": "s1", "name": "Sommer Michelin", "season": "summer", "made": "2022-03", "max_age": 8},
+            {"id": "s0", "name": "Alte Sommerreifen", "season": "summer", "made": "2010-01", "active": False},
+            {"id": "x1", "name": "Neu ohne Datum", "season": "allseason"},
+            {"season": "kaputt"},  # nichts eingetragen -> wird verworfen
+        ],
+    )
+    mgr = hass.data[DOMAIN]
+    assert [t["id"] for t in mgr.vehicles[vid]["tire_sets"]] == ["w1", "s1", "s0", "x1"]
+    assert mgr.vehicles[vid]["tire_sets"][0]["made"] == "2021-06-30"
+
+    items = {i["id"]: i for i in mgr.vehicle_items(mgr.vehicles[vid])}
+    assert "tireage_s0" not in items  # ausgemustert
+    winter, summer, new = items["tireage_w1"], items["tireage_s1"], items["tireage_x1"]
+    assert winter["status"] == "ok" and winter["mounted"] is True and winter["max_age"] == 6
+    assert winter["due_date"] == "2027-06-30" and winter["age_months"] == 66
+    assert summer["max_age"] == 8 and summer["due_date"] == "2030-03-31" and summer["mounted"] is False
+    assert new["status"] == "unset"
+
+    # Drei Monate später: der Winter-Satz ist fast zu alt, danach zu alt
+    freezer.move_to("2027-04-20 20:00:00+00:00")
+    await mgr.async_maintenance()
+    soon = [c for c in notify if "tireage_w1" in c.data["data"]["tag"]]
+    assert len(soon) == 1 and "Winter Conti" in soon[0].data["title"] and ("Juni 2021" in soon[0].data["message"] or "June 2021" in soon[0].data["message"])
+    freezer.move_to("2027-07-05 20:00:00+00:00")
+    await mgr.async_maintenance()
+    assert [e.data["kind"] for e in events if e.data["item"] == "tireage_w1"] == ["soon", "overdue"]
+    assert mgr.snapshot()["vehicles"][0]["worst"] == "overdue"
+
+
+async def test_tire_inventory_complete_new_tires(hass, hass_ws_client, freezer):
+    client = await hass_ws_client(hass)
+    freezer.move_to(FROZEN)
+    await setup_entry(hass)
+    vid = await add_vehicle(
+        hass, tuv={"enabled": False}, service={"enabled": False},
+        tire_sets=[{"id": "w1", "name": "Winter Conti", "season": "winter", "made": "2015-11"}],
+    )
+    mgr = hass.data[DOMAIN]
+    assert next(i for i in mgr.vehicle_items(mgr.vehicles[vid]) if i["id"] == "tireage_w1")["status"] == "overdue"
+
+    # ohne Herstelldatum geht es nicht
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "complete_item", {"vehicle": "Passat", "item": "Winter Conti"}, blocking=True)
+    assert not await mgr.async_complete(vid, "tireage_w1")
+
+    await client.send_json({"id": 1, "type": "garage/complete", "vehicle_id": vid, "item_id": "tireage_w1", "next_date": "2026-10"})
+    while True:
+        message = await client.receive_json()
+        if message["type"] == "result":
+            break
+    assert message["success"]
+    mgr = hass.data[DOMAIN]
+    assert mgr.vehicles[vid]["tire_sets"][0]["made"] == "2026-10-31"
+    item = next(i for i in mgr.vehicle_items(mgr.vehicles[vid]) if i["id"] == "tireage_w1")
+    assert item["status"] == "ok" and item["age_months"] == 2
+    assert mgr.history[-1]["item"] == "tireage_w1"
+
+    await hass.services.async_call(
+        DOMAIN, "complete_item", {"vehicle": "Passat", "item": "winter conti", "next_date": "2026-11-20"}, blocking=True
+    )
+    assert hass.data[DOMAIN].vehicles[vid]["tire_sets"][0]["made"] == "2026-11-30"
+
+
+async def test_tire_max_age_setting(hass, hass_ws_client, freezer):
+    client = await hass_ws_client(hass)
+    freezer.move_to(FROZEN)
+    entry = await setup_entry(hass)
+    vid = await add_vehicle(hass, tuv={"enabled": False}, service={"enabled": False},
+                            tire_sets=[{"id": "w1", "name": "Winter", "season": "winter", "made": "2021-06"}])
+    mgr = hass.data[DOMAIN]
+    assert mgr.settings_view()["tire_max_age_years"] == 6
+    await client.send_json({"id": 1, "type": "garage/save_settings", "settings": {"tire_max_age_years": 8}})
+    while True:
+        message = await client.receive_json()
+        if message["type"] == "result":
+            break
+    assert message["success"]
+    await hass.async_block_till_done()
+    item = next(i for i in mgr.vehicle_items(mgr.vehicles[vid]) if i["id"] == "tireage_w1")
+    assert item["max_age"] == 8 and item["due_date"] == "2029-06-30"
+    assert mgr.save_settings({"tire_max_age_years": 0}) == "invalid_tire_max_age_years"
+
+    assert entry.options["tire_max_age_years"] == 8

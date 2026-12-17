@@ -191,3 +191,17 @@ def test_roll_insurance_year():
     assert L.roll_insurance_year(policy, log, 95000, TODAY) is True
     assert policy["start_date"] == "2026-03-01" and policy["start_km"] == 91000
     assert L.roll_insurance_year(policy, log, 95000, TODAY) is False
+
+
+def test_tire_age_and_dot():
+    result = L.tire_age(date(2021, 6, 30), 6, date(2026, 12, 10), 90)
+    assert result["due_date"] == "2027-06-30" and result["age_months"] == 66
+    assert result["status"] == "ok" and result["days_left"] == 202  # 90 Tage Vorwarnung: noch nicht "bald"
+    assert L.tire_age(date(2021, 6, 30), 6, date(2027, 4, 15), 90)["status"] == "soon"
+    assert L.tire_age(date(2021, 6, 30), 6, date(2027, 7, 1), 90)["status"] == "overdue"
+    assert L.tire_age(date(2024, 1, 31), 6, date(2026, 12, 10), 90)["status"] == "ok"
+    assert L.tire_age(date(2020, 2, 29), 6, date(2020, 3, 1), 90)["due_date"] == "2026-02-28"
+    assert L.dot_to_month("2321") == date(2021, 6, 30)  # Woche 23 -> Juni 2021
+    assert L.dot_to_month("0124") == date(2024, 1, 31)
+    assert L.dot_to_month("5324") == date(2024, 12, 31)
+    assert L.dot_to_month("5424") is None and L.dot_to_month("00 1") is None and L.dot_to_month("abcd") is None

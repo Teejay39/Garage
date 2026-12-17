@@ -148,7 +148,9 @@ async def ws_complete(hass, connection, msg):
         msg["item_id"],
         parse_date(msg.get("date")),
         _opt_number(msg.get("km")),
-        parse_month_end(msg.get("next_date")) if msg["item_id"] == "tuv" else parse_date(msg.get("next_date")),
+        parse_month_end(msg.get("next_date"))
+        if msg["item_id"] == "tuv" or msg["item_id"].startswith("tireage_")
+        else parse_date(msg.get("next_date")),
         _opt_number(msg.get("next_km")),
         msg["note"],
     )
@@ -198,6 +200,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             item_id = next(
                 (c["id"] for c in vehicle["custom"] if wanted in (c["id"].casefold(), c["name"].casefold())), None
             )
+        if item_id is None:
+            item_id = next(
+                (f"tireage_{t['id']}" for t in vehicle["tire_sets"] if wanted in (t["id"].casefold(), t["name"].casefold())),
+                None,
+            )
+        if item_id and item_id.startswith("tireage_") and call.data.get("next_date") is None:
+            raise ServiceValidationError("Für neue Reifen wird das Herstelldatum als next_date gebraucht.")
         if item_id is None:
             raise ServiceValidationError(f"Fälligkeit „{item}“ nicht gefunden.")
         ok = await _manager(hass).async_complete(

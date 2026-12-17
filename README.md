@@ -14,6 +14,7 @@ The card and the notifications are available in **English and German**, and more
 - **Custom items** such as an oil change, brake fluid or a vignette, with their own date and/or kilometres
 - **Tires:** only what you asked for, the change between winter and summer tires. The card knows the season from the date
   (winter tires from 15 Oct, summer tires from 15 Apr, both configurable in the cog menu) and warns when the wrong set is mounted
+- **Tire inventory:** list your tire sets per vehicle with the **month they were made** (the DOT number fills it in). The card shows how old each set is, marks the mounted one and warns 90 days before the maximum age (6 years by default, adjustable) is reached
 - **Insurance:**
   - the **annual mileage limit** with a progress bar, a warning at 90 % and a message when you will exceed it
     (the policy year rolls over by itself)
@@ -89,6 +90,7 @@ tap_action:
 | --- | --- | --- |
 | Inspection (to the end of its month), service, custom item | 30 days or 1,000 km before the due date (configurable), or earlier if the forecast says you will reach it | The date has passed or the odometer is above the due kilometres |
 | Tires | 14 days before the change date | The tires mounted do not match the season |
+| Tire age | 90 days before the maximum age | The maximum age has been reached |
 | Insurance mileage | Forecast reaches the limit, or 90 % used | Limit exceeded |
 | Insurance switch | 30 days before the switch date | Date passed and not ticked off this year |
 | Start odometer | A new insurance year has begun and the reading is not confirmed yet | never overdue, stays "soon" until you enter it |
@@ -113,13 +115,12 @@ Press the **cog** at the top of the card. Everything is set there and applies at
 | Warn … days before | 30 | Lead time for items with a date |
 | Warn … km before | 1000 | Lead distance for items with kilometres |
 | When overdue: remind every … days | 7 | `0` = only once |
+| Tires: maximum age in years | 6 | Age at which a tire set is reported as too old. Can be set per set |
 | Winter tires from | 15 October | Day the winter tires are due (month and day) |
 | Summer tires from | 15 April | Day the summer tires are due (month and day) |
 | Phone notifications | none | Per person: pick the phone's notification service from the list |
 
 You choose the people to notify for each vehicle in the vehicle form. Notifications go to the phones you set here.
-
-The same settings are also available under **Settings → Devices & services → Garage → Configure**.
 
 ## Entities
 
@@ -141,7 +142,7 @@ The exact IDs depend on your language and the vehicle name, check **Settings →
 | --- | --- |
 | `garage.set_odometer` | Records the odometer of a vehicle (`vehicle`: name, plate or ID; `km`) |
 | `garage.set_insurance_start` | Confirms the odometer reading at the start of the insurance year (`vehicle`, `km`) and recalculates the annual mileage |
-| `garage.complete_item` | Marks an item as done: `item` is `TÜV`, `Service`, `Tires`, `Insurance` or the name of a custom item. Optional `date`, `km`, `next_date`, `next_km`, `note` |
+| `garage.complete_item` | Marks an item as done: `item` is `TÜV`, `Service`, `Tires`, `Insurance`, the name of a tire set or of a custom item. For new tires `next_date` is the date they were made. Optional `date`, `km`, `next_date`, `next_km`, `note` |
 
 Example, from an automation that runs when you fill up and enter the odometer in the app:
 

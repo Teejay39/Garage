@@ -7,8 +7,8 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 
 ITEM_NAMES = {
-    "de": {"tuv": "TÜV", "service": "Service", "tires": "Reifenwechsel", "ins_change": "Versicherungswechsel", "ins_km": "Jahreslaufleistung", "ins_start": "Startkilometer"},
-    "en": {"tuv": "Inspection", "service": "Service", "tires": "Tire change", "ins_change": "Insurance switch", "ins_km": "Annual mileage", "ins_start": "Start odometer"},
+    "de": {"tuv": "TÜV", "service": "Service", "tires": "Reifenwechsel", "ins_change": "Versicherungswechsel", "ins_km": "Jahreslaufleistung", "ins_start": "Startkilometer", "tire_age": "Reifenalter"},
+    "en": {"tuv": "Inspection", "service": "Service", "tires": "Tire change", "ins_change": "Insurance switch", "ins_km": "Annual mileage", "ins_start": "Start odometer", "tire_age": "Tire age"},
 }
 SEASONS = {
     "de": {"winter": "Winterreifen", "summer": "Sommerreifen"},
@@ -23,6 +23,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "ins_change_title": "📄 {vehicle}: Versicherung prüfen",
         "ins_change_body": "Stichtag zum Wechseln oder Kündigen: {date} (in {n} Tagen).",
         "ins_change_today": "Heute ist der Stichtag zum Wechseln oder Kündigen.",
+        "tire_age_soon_title": "🛞 {vehicle}: {name} werden bald zu alt",
+        "tire_age_overdue_title": "🛞 {vehicle}: {name} sind zu alt",
+        "tire_age_soon_body": "Hergestellt im {made}. Das Höchstalter von {years} Jahren ist im {due} erreicht (in {n} Tagen).",
+        "tire_age_overdue_body": "Hergestellt im {made}. Das Höchstalter von {years} Jahren ist seit {n} Tagen überschritten.",
         "ins_start_title": "🛣️ {vehicle}: Neues Versicherungsjahr",
         "ins_start_body": "Bitte den Kilometerstand zum {date} eintragen, damit die Laufleistung stimmt.",
         "ins_start_guess": " Geschätzt: {km} km.",
@@ -51,6 +55,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "ins_change_title": "📄 {vehicle}: Check your insurance",
         "ins_change_body": "Deadline to switch or cancel: {date} (in {n} days).",
         "ins_change_today": "Today is the deadline to switch or cancel.",
+        "tire_age_soon_title": "🛞 {vehicle}: {name} are getting old",
+        "tire_age_overdue_title": "🛞 {vehicle}: {name} are too old",
+        "tire_age_soon_body": "Made in {made}. The maximum age of {years} years is reached in {due} (in {n} days).",
+        "tire_age_overdue_body": "Made in {made}. The maximum age of {years} years was passed {n} days ago.",
         "ins_start_title": "🛣️ {vehicle}: New insurance year",
         "ins_start_body": "Please enter the odometer reading on {date} so the annual mileage is right.",
         "ins_start_guess": " Estimated: {km} km.",
@@ -106,7 +114,7 @@ def _t(lang: str, key: str, **params: Any) -> str:
 
 
 def item_label(lang: str, item: dict[str, Any]) -> str:
-    if item["kind"] == "custom":
+    if item["kind"] in ("custom", "tire_age"):
         return item.get("name") or "?"
     return ITEM_NAMES[lang][item["kind"]]
 
@@ -145,6 +153,10 @@ def build_notification(lang: str, vehicle: str, item: dict[str, Any], kind: str)
     if k == "tires":
         season = SEASONS[lang][item["target"]]
         return _t(lang, f"tires_{kind}_title", vehicle=vehicle, season=season), when_text(lang, item)
+    if k == "tire_age":
+        params = {"vehicle": vehicle, "name": item["name"], "made": fmt_month(lang, item["made"]), "years": item["max_age"],
+                  "due": fmt_month(lang, item["due_date"]), "n": abs(item["days_left"])}
+        return _t(lang, f"tire_age_{kind}_title", **params), _t(lang, f"tire_age_{kind}_body", **params)
     if k == "ins_start":
         body = _t(lang, "ins_start_body", date=fmt_date(lang, item["start_date"]))
         if item.get("start_km") is not None:

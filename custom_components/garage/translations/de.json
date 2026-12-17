@@ -3,44 +3,11 @@
     "step": {
       "user": {
         "title": "Garage",
-        "description": "Richtet die Garage ein. Danach findest du die Karte „Garage“ in der Kartenauswahl deines Dashboards und legst dort deine Fahrzeuge an."
+        "description": "Richtet Garage ein. Danach fügst du die Karte „Garage“ zu einem Dashboard hinzu. Fahrzeuge und alle Einstellungen (Erinnerungszeit, Reifentermine, Handys) legst du dort an, die Einstellungen im Zahnrad oben in der Karte."
       }
     },
     "abort": {
       "single_instance_allowed": "Garage ist bereits eingerichtet."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Garage – Einstellungen",
-        "description": "Allgemeine Einstellungen. Die Reifensaison gilt für alle Fahrzeuge: Winterreifen ab dem ersten, Sommerreifen ab dem zweiten Tag (Format MM-TT, z. B. 10-15). Einfacher geht es mit dem Zahnrad oben in der Garage-Karte.",
-        "data": {
-          "language": "Sprache der Karte und der Benachrichtigungen",
-          "lead_days": "Vorwarnung … Tage vor Fälligkeit",
-          "lead_km": "Vorwarnung … Kilometer vor Fälligkeit",
-          "reminder_time": "Uhrzeit der Erinnerungen",
-          "overdue_repeat_days": "Überfällig: alle … Tage wiederholen (0 = nur einmal)",
-          "winter_from": "Winterreifen ab (MM-TT)",
-          "summer_from": "Sommerreifen ab (MM-TT)"
-        }
-      },
-      "notify": {
-        "title": "Garage – Benachrichtigungen",
-        "description": "Wähle pro Person den Benachrichtigungsdienst des Handys. Die Personen eines Fahrzeugs stellst du in der Karte ein."
-      }
-    },
-    "error": {
-      "invalid_day": "Bitte im Format MM-TT angeben, z. B. 10-15."
-    }
-  },
-  "selector": {
-    "language": {
-      "options": {
-        "auto": "Automatisch (wie Home Assistant)",
-        "de": "Deutsch",
-        "en": "English"
-      }
     }
   },
   "entity": {
@@ -89,7 +56,7 @@
         },
         "item": {
           "name": "Fälligkeit",
-          "description": "TÜV, Service, Reifen, Versicherung oder der Name einer eigenen Fälligkeit."
+          "description": "Prüfpunkt, TÜV (TÜV), Service, Reifen (Reifenwechsel), Versicherung, der Name eines Reifensatzes oder eines eigenen Punkts. Für neue Reifen ist next_date das Herstelldatum."
         },
         "date": {
           "name": "Erledigt am",

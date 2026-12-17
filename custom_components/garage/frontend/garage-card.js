@@ -1,7 +1,7 @@
 /* Garage – Dashboard-Karte für Home Assistant (ohne externe Abhängigkeiten) */
 
 /* Muss zu FRONTEND_VERSION in const.py passen: damit erkennt die Karte, dass der Browser eine alte Version geladen hat */
-const CARD_VERSION = "0.2.0";
+const CARD_VERSION = "0.3.0";
 
 /* ===================== Texte =====================
    Die Texte liegen in translations/<sprache>.json (de.json, en.json, ...). */
@@ -108,6 +108,14 @@ const monthPicker = (value, onChange, lang, labels) => {
     y = t ? Number(t[1]) : 0; m = t ? Number(t[2]) : 0; fill();
   };
   return box;
+};
+/* DOT-Nummer (Woche + Jahr, z. B. 2321) -> "JJJJ-MM" oder "" */
+const dotToMonth = (code) => {
+  const t = String(code || "").trim();
+  if (!/^\d{4}$/.test(t)) return "";
+  const week = Number(t.slice(0, 2));
+  if (week < 1 || week > 53) return "";
+  return `${2000 + Number(t.slice(2))}-${pad2(Math.min(12, Math.max(1, Math.ceil((week * 12) / 52.18))))}`;
 };
 const SEVERITY = { overdue: 0, soon: 1, ok: 2, unset: 3 };
 const CARD_DEFAULTS = { title: "", vehicle: "", show_add: true };
@@ -267,11 +275,17 @@ class GarageBase extends HTMLElement {
   /* Beschriftung, Statustext und Zusatzzeile einer Fälligkeit */
   _itemInfo(item) {
     const kind = item.kind;
-    let label = kind === "custom" ? item.name : this._t(`kind_${kind}`);
+    let label = kind === "custom" ? item.name : kind === "tire_age" ? `${item.name}${item.mounted ? ` · ${this._t("tire_mounted")}` : ""}` : this._t(`kind_${kind}`);
     let main = "";
     let sub = "";
     if (item.status === "unset") {
       main = this._t("unset");
+    } else if (kind === "tire_age") {
+      main = this._dayText(item.days_left);
+      const y = Math.floor(item.age_months / 12);
+      const m = item.age_months % 12;
+      const age = y ? (m ? this._t("age_ym", { y, m }) : this._t("age_y", { y })) : this._t("age_m", { m });
+      sub = [item.size, this._t("tire_age_sub", { made: this._fmtMonth(item.made), age, due: this._fmtMonth(item.due_date) })].filter(Boolean).join(" · ");
     } else if (kind === "ins_start") {
       main = this._t("ins_start_main", { date: this._fmtDate(item.start_date) });
       sub = this._t("ins_start_sub") + (item.start_km != null ? ` ${this._t("ins_start_guess", { km: this._km(item.start_km) })}` : "");
@@ -458,6 +472,9 @@ class GarageCard extends GarageBase {
     const edit = () => this._setUi({ edit: v.id, open: null, form: null });
     if (item.kind === "ins_start") {
       actions.push(h("button", { type: "button", class: "btn primary", text: this._t("ins_start_btn"), onclick: () => this._setUi({ form: key }) }));
+    } else if (item.kind === "tire_age") {
+      if (item.status !== "unset") actions.push(h("button", { type: "button", class: "btn primary", text: this._t("tire_new_btn"), onclick: () => this._setUi({ form: key }) }));
+      actions.push(h("button", { type: "button", class: "btn", text: this._t(item.status === "unset" ? "set_date" : "edit_tire_sets"), onclick: edit }));
     } else if (item.status === "unset" || item.kind === "ins_km") {
       actions.push(h("button", { type: "button", class: "btn", text: this._t(item.kind === "ins_km" ? "edit_insurance" : "set_date"), onclick: edit }));
     } else {
@@ -508,8 +525,30 @@ class GarageCard extends GarageBase {
         h("button", { type: "button", class: "btn", text: this._t("cancel"), onclick: () => this._setUi({ form: null }) })));
   }
 
+  _newTiresForm(v, item) {
+    let made = "";
+    const picker = monthPicker("", (m) => { made = m; }, this._lang(), { month: this._t("set_month"), year: this._t("set_year") });
+    const error = h("p", { class: "err", role: "alert", hidden: true });
+    const save = async () => {
+      if (!made) { error.textContent = this._t("tire_made_required"); error.hidden = false; return; }
+      try {
+        await this._call({ type: "garage/complete", vehicle_id: v.id, item_id: item.id, next_date: made });
+        this._flash = "";
+        this._setUi({ form: null, open: null });
+      } catch (e) { error.textContent = this._t("save_failed"); error.hidden = false; }
+    };
+    return h("div", { class: "panel" },
+      h("p", { text: this._t("tire_new_help", { name: item.name }) }),
+      h("div", { class: "fld" }, h("span", { text: this._t("tire_made_new") }), picker),
+      error,
+      h("div", { class: "actions" },
+        h("button", { type: "button", class: "btn primary", text: this._t("save"), onclick: save }),
+        h("button", { type: "button", class: "btn", text: this._t("cancel"), onclick: () => this._setUi({ form: null }) })));
+  }
+
   _doneForm(v, item) {
     if (item.kind === "ins_start") return this._startKmForm(v, item);
+    if (item.kind === "tire_age") return this._newTiresForm(v, item);
     const cfg = item.kind === "service" ? v.config.service : item.kind === "tuv" ? v.config.tuv : v.config.custom.find((c) => c.id === item.id) || {};
     const date = h("input", { type: "date", value: todayStr() });
     const km = h("input", { type: "number", min: "0", step: "1", value: v.odometer ?? "" });
@@ -640,7 +679,8 @@ class GarageCard extends GarageBase {
         h("div", { class: "two" }, num("lead_days", this._t("set_lead_days"), ""), num("lead_km", this._t("set_lead_km"), "", { step: "100" })),
         num("overdue_repeat_days", this._t("set_overdue"), this._t("set_overdue_hint"))),
       h("details", { open: true }, h("summary", { text: this._t("sec_season") }),
-        h("div", { class: "two" }, day("winter_from", this._t("set_winter")), day("summer_from", this._t("set_summer")))),
+        h("div", { class: "two" }, day("winter_from", this._t("set_winter")), day("summer_from", this._t("set_summer"))),
+        num("tire_max_age_years", this._t("set_tire_age"), this._t("set_tire_age_hint"), { max: "15" })),
       h("details", { open: true }, h("summary", { text: this._t("sec_notify") }),
         h("p", { class: "hint", text: this._t("set_notify_hint") }), notifyRows),
       error,
@@ -658,18 +698,20 @@ class GarageCard extends GarageBase {
           service: { enabled: true, due_date: "", due_km: "", interval_months: 12, interval_km: 15000 },
           tires: { enabled: false, current: "summer" },
           insurance: { enabled: false, limit_km: "", start_date: "", start_km: "", cancel_md: "11-30", track_change: true },
-          custom: [],
+          custom: [], tire_sets: [],
         }
       : {
           name: v.name, plate: v.plate, persons: [...v.persons], odometer: v.odometer ?? "", odometer_entity: v.odometer_entity,
           est_year_km: v.est_year_km ?? "",
           tuv: { ...v.config.tuv }, service: { ...v.config.service }, tires: { ...v.config.tires },
           insurance: { ...v.config.insurance }, custom: v.config.custom.map((c) => ({ ...c })),
+          tire_sets: (v.config.tire_sets || []).map((t) => ({ ...t })),
         };
     for (const group of [draft.tuv, draft.service, draft.insurance]) {
       for (const k of Object.keys(group)) if (group[k] === null) group[k] = "";
     }
     for (const c of draft.custom) for (const k of Object.keys(c)) if (c[k] === null) c[k] = "";
+    for (const t of draft.tire_sets) for (const k of Object.keys(t)) if (t[k] === null) t[k] = "";
 
     const field = (obj, key, label, type = "text", extra = {}) =>
       h("label", { class: "fld" }, h("span", { text: label }),
@@ -708,9 +750,39 @@ class GarageCard extends GarageBase {
     };
     renderCustom();
 
+    const setsBox = h("div", {});
+    const renderSets = () => {
+      setsBox.replaceChildren(
+        ...draft.tire_sets.map((t, i) => {
+          const picker = monthPicker(t.made, (m) => { t.made = m; }, this._lang(), { month: this._t("set_month"), year: this._t("set_year") });
+          const dot = h("input", { type: "text", inputMode: "numeric", maxLength: 4, placeholder: "2321", oninput: (e) => {
+            const m = dotToMonth(e.target.value);
+            if (m) { t.made = m; picker.setValue(m); }
+          } });
+          const season = h("select", { onchange: (e) => { t.season = e.target.value; } },
+            ["winter", "summer", "allseason"].map((x) => h("option", { value: x, text: this._t(`season_${x}`), selected: (t.season || "summer") === x })));
+          return h("div", { class: "custom" },
+            h("div", { class: "two" }, field(t, "name", this._t("f_tire_name"), "text", { placeholder: this._t("f_tire_name_ph") }),
+              h("label", { class: "fld" }, h("span", { text: this._t("f_tire_season") }), season)),
+            field(t, "size", this._t("f_tire_size"), "text", { placeholder: "205/55 R16" }),
+            h("div", { class: "fld" }, h("span", { text: this._t("f_tire_made") }), picker),
+            h("div", { class: "two" },
+              h("label", { class: "fld" }, h("span", { text: this._t("f_tire_dot") }), dot),
+              field(t, "max_age", this._t("f_tire_max_age"), "number", { min: "1", max: "15", placeholder: String(this._data?.settings?.tire_max_age_years ?? 6) })),
+            check(t, "active", this._t("f_tire_active")),
+            h("button", { type: "button", class: "btn danger", text: this._t("remove"), onclick: () => { draft.tire_sets.splice(i, 1); renderSets(); } }));
+        }),
+        h("p", { class: "hint", text: this._t("f_tire_hint") }),
+        h("button", { type: "button", class: "btn", text: this._t("add_tire_set"), onclick: () => { draft.tire_sets.push({ name: "", season: "winter", size: "", made: "", max_age: "", active: true }); renderSets(); } }));
+    };
+    renderSets();
+
     const error = h("p", { class: "err", role: "alert", hidden: true });
     const save = async () => {
       if (!draft.name.trim()) { error.textContent = this._t("name_required"); error.hidden = false; return; }
+      for (const t of draft.tire_sets) {
+        if (!String(t.name).trim()) t.name = [this._t(`season_${t.season || "summer"}`), t.size].filter(Boolean).join(" ");
+      }
       const payload = JSON.parse(JSON.stringify(draft));
       try {
         await this._call({ type: "garage/save_vehicle", ...(isNew ? {} : { vehicle_id: v.id }), vehicle: payload });
@@ -750,6 +822,7 @@ class GarageCard extends GarageBase {
         h("div", { class: "fld" }, h("span", { text: this._t("f_ins_cancel") }),
           dayPicker(draft.insurance.cancel_md, (v) => { draft.insurance.cancel_md = v; }, this._lang(), { month: this._t("set_month"), day: this._t("set_day") })),
         check(draft.insurance, "track_change", this._t("f_ins_track"))),
+      section(this._t("sec_tire_sets"), setsBox),
       section(this._t("sec_custom"), customBox),
       error,
       h("div", { class: "actions", style: "display:flex;flex-wrap:wrap;gap:8px;margin-top:8px" },

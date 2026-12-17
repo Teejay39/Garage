@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- **New:** **Tire inventory** per vehicle. In the vehicle form (section **Tire inventory**) you add every tire set you own: name, type (winter, summer, all-season), size and the **month they were made**. The DOT number from the sidewall fills the month for you (2321 = week 23 of 2021).
+- **New:** The card shows every set with its age and the date it reaches the maximum age, marks the mounted set, and warns **90 days before** the limit and when it is passed (also as a notification and as the `garage_reminder` event). The default maximum age is **6 years**, set in the cog menu, and can be changed per set. A set you threw away can be ticked off as "not in stock".
+- **New:** **New tires fitted:** tick it off and enter the month the new tires were made, the age starts again. `garage.complete_item` accepts the name of a tire set, with the production date as `next_date`.
+- **Changed:** The separate settings dialog under **Configure** is gone. It had plain text fields for the dates and a time field with seconds. All settings are now in the cog menu of the card.
+
 ## 0.2.0
 
 - **Changed:** The inspection (TÜV / HU) is tied to a **month**, not a day. In the vehicle form and when you tick it off you pick a month and a year. The card and the notifications say "Due in March 2027". An existing date is kept and counts until the end of its month. `garage.complete_item` still takes a full date for `next_date`, it is rounded to the end of the month.

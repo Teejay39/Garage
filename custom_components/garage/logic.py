@@ -218,6 +218,28 @@ def tires_due(
     return result
 
 
+# ---------------------------- Reifenalter ----------------------------
+def tire_age(made: date, max_age_years: int, today: date, warn_days: int) -> dict[str, Any]:
+    """Alter eines Reifensatzes (nach Herstellmonat) und wann das Höchstalter erreicht ist."""
+    due = month_end(add_months(made, max_age_years * 12))
+    result = evaluate(due, None, None, None, today, warn_days, 0, max_age_years * 12)
+    age_months = max((today.year - made.year) * 12 + today.month - made.month, 0)
+    result.update({"made": made.isoformat(), "age_months": age_months, "max_age": max_age_years, "due_date": due.isoformat()})
+    return result
+
+
+def dot_to_month(code: Any) -> date | None:
+    """DOT-Nummer (Woche + Jahr, z. B. 2321) in den Herstellmonat umrechnen."""
+    text = str(code or "").strip()
+    if len(text) != 4 or not text.isdigit():
+        return None
+    week, year = int(text[:2]), 2000 + int(text[2:])
+    if not 1 <= week <= 53:
+        return None
+    month = min(12, max(1, math.ceil(week * 12 / 52.18)))
+    return month_end(date(year, month, 1))
+
+
 # ---------------------------- Versicherung ----------------------------
 def insurance_change_due(ins: dict[str, Any], today: date) -> date:
     """Nächster Stichtag zum Wechseln/Kündigen; ein bestätigter Termin zählt nicht mehr."""

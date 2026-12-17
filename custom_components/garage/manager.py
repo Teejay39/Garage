@@ -23,6 +23,7 @@ from .const import (
     CONF_OVERDUE_REPEAT,
     CONF_REMINDER_TIME,
     CONF_SUMMER_FROM,
+    CONF_TIRE_MAX_AGE,
     CONF_WINTER_FROM,
     DEFAULT_CANCEL_MD,
     DEFAULT_LANGUAGE,
@@ -31,12 +32,14 @@ from .const import (
     DEFAULT_OVERDUE_REPEAT,
     DEFAULT_REMINDER_TIME,
     DEFAULT_SUMMER_FROM,
+    DEFAULT_TIRE_MAX_AGE,
     DEFAULT_WINTER_FROM,
     DOMAIN,
     EVENT_REMINDER,
     FRONTEND_VERSION,
     SIGNAL_UPDATED,
     STORAGE_VERSION,
+    TIRE_AGE_LEAD_DAYS,
     TIRE_LEAD_DAYS,
 )
 from .i18n import build_notification, item_label, resolve_language
@@ -52,6 +55,7 @@ from .logic import (
     parse_md,
     parse_month_end,
     roll_insurance_year,
+    tire_age,
     tires_due,
     valid_md,
 )
@@ -60,6 +64,7 @@ _LOGGER = logging.getLogger(__name__)
 
 MAX_VEHICLES = 20
 MAX_CUSTOM = 20
+MAX_TIRE_SETS = 10
 HISTORY_MAX = 500
 SEVERITY = {"overdue": 0, "soon": 1, "ok": 2, "unset": 3}
 
@@ -101,6 +106,24 @@ def _custom_item(raw: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
+def _tire_set(raw: dict[str, Any]) -> dict[str, Any] | None:
+    season = raw.get("season") if raw.get("season") in ("winter", "summer", "allseason") else "summer"
+    name = str(raw.get("name") or "").strip()[:60]
+    size = str(raw.get("size") or "").strip()[:30]
+    made = _month_end_day(raw.get("made"))
+    if not (name or size or made):
+        return None
+    return {
+        "id": str(raw.get("id") or f"t{uuid4().hex[:6]}"),
+        "name": name or size or season,
+        "season": season,
+        "size": size,
+        "made": made,
+        "max_age": _num(raw.get("max_age"), 1, 15),
+        "active": _bool(raw.get("active"), True),
+    }
+
+
 def new_vehicle() -> dict[str, Any]:
     return {
         "id": "",
@@ -123,6 +146,7 @@ def new_vehicle() -> dict[str, Any]:
             "start_pending": False,
         },
         "custom": [],
+        "tire_sets": [],
         "notified": {},
     }
 
@@ -192,6 +216,8 @@ def normalize(raw: dict[str, Any], existing: dict[str, Any] | None = None) -> di
         vehicle["insurance"]["start_pending"] = False  # wurde von Hand angepasst
     customs = raw.get("custom") if "custom" in raw else base.get("custom", [])
     vehicle["custom"] = [c for c in (_custom_item(x) for x in (customs or [])[:MAX_CUSTOM] if isinstance(x, dict)) if c]
+    sets = raw.get("tire_sets") if "tire_sets" in raw else base.get("tire_sets", [])
+    vehicle["tire_sets"] = [t for t in (_tire_set(x) for x in (sets or [])[:MAX_TIRE_SETS] if isinstance(x, dict)) if t]
     return vehicle
 
 
@@ -234,6 +260,10 @@ class GarageManager:
         return dt_util.parse_time(raw) or dt_util.parse_time(DEFAULT_REMINDER_TIME)
 
     @property
+    def tire_max_age(self) -> int:
+        return int(self._opt(CONF_TIRE_MAX_AGE, DEFAULT_TIRE_MAX_AGE))
+
+    @property
     def winter_md(self) -> tuple[int, int]:
         return parse_md(self._opt(CONF_WINTER_FROM, DEFAULT_WINTER_FROM), DEFAULT_WINTER_FROM)
 
@@ -250,6 +280,7 @@ class GarageManager:
             "lead_km": self.lead_km,
             "reminder_time": f"{reminder.hour:02d}:{reminder.minute:02d}",
             "overdue_repeat_days": self.overdue_repeat,
+            "tire_max_age_years": self.tire_max_age,
             "winter_from": f"{self.winter_md[0]:02d}-{self.winter_md[1]:02d}",
             "summer_from": f"{self.summer_md[0]:02d}-{self.summer_md[1]:02d}",
             "notify": dict(self._opt(CONF_NOTIFY, {})),
@@ -268,6 +299,7 @@ class GarageManager:
             ("lead_days", CONF_LEAD_DAYS, 1, 365),
             ("lead_km", CONF_LEAD_KM, 0, 20000),
             ("overdue_repeat_days", CONF_OVERDUE_REPEAT, 0, 90),
+            ("tire_max_age_years", CONF_TIRE_MAX_AGE, 1, 15),
         ):
             if key in data:
                 try:
@@ -496,6 +528,23 @@ class GarageManager:
             result = tires_due(tires["current"], today, self.winter_md, self.summer_md, min(warn_days, TIRE_LEAD_DAYS))
             add("tires", "tires", result, f"{result['due_date']}|{result['current']}", due_km=None)
 
+        for tire_set in vehicle["tire_sets"]:
+            if not tire_set["active"]:
+                continue
+            extra = {
+                "name": tire_set["name"], "season": tire_set["season"], "size": tire_set["size"],
+                "mounted": tire_set["season"] == tires["current"] and tires["enabled"],
+            }
+            made = parse_date(tire_set["made"])
+            if made is None:
+                result = {"status": "unset", "days_left": None, "km_left": None, "forecast_days": None,
+                          "eta_days": None, "basis": None, "fraction": 1.0}
+                add(f"tireage_{tire_set['id']}", "tire_age", result, "unset", made=None, **extra)
+            else:
+                max_age = tire_set["max_age"] or self.tire_max_age
+                result = tire_age(made, max_age, today, TIRE_AGE_LEAD_DAYS)
+                add(f"tireage_{tire_set['id']}", "tire_age", result, f"{tire_set['made']}|{max_age}", **extra)
+
         ins = vehicle["insurance"]
         if ins["enabled"]:
             if ins["track_change"]:
@@ -540,7 +589,7 @@ class GarageManager:
             "attention": len(attention),
             "worst": worst,
             "config": {
-                k: vehicle[k] for k in ("tuv", "service", "tires", "insurance", "custom")
+                k: vehicle[k] for k in ("tuv", "service", "tires", "insurance", "custom", "tire_sets")
             },
         }
 
@@ -606,6 +655,13 @@ class GarageManager:
         elif item_id == "tires":
             current = vehicle["tires"]["current"]
             vehicle["tires"]["current"] = "winter" if current == "summer" else "summer"
+        elif item_id.startswith("tireage_"):
+            tire_set = next((t for t in vehicle["tire_sets"] if f"tireage_{t['id']}" == item_id), None)
+            if tire_set is None or next_date is None:
+                return False  # das Herstelldatum der neuen Reifen wird gebraucht
+            tire_set["made"] = month_end(next_date).isoformat()
+            tire_set["active"] = True
+            name = tire_set["name"]
         elif item_id == "ins_change":
             vehicle["insurance"]["change_ack"] = insurance_change_due(vehicle["insurance"], today).isoformat()
         else:
