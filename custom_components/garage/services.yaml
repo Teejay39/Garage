@@ -1,0 +1,51 @@
+set_odometer:
+  fields:
+    vehicle:
+      required: true
+      example: Passat
+      selector:
+        text:
+    km:
+      required: true
+      example: 128400
+      selector:
+        number:
+          min: 0
+          max: 10000000
+          mode: box
+          unit_of_measurement: km
+complete_item:
+  fields:
+    vehicle:
+      required: true
+      example: Passat
+      selector:
+        text:
+    item:
+      required: true
+      example: TÜV
+      selector:
+        text:
+    date:
+      selector:
+        date:
+    km:
+      selector:
+        number:
+          min: 0
+          max: 10000000
+          mode: box
+          unit_of_measurement: km
+    next_date:
+      selector:
+        date:
+    next_km:
+      selector:
+        number:
+          min: 0
+          max: 10000000
+          mode: box
+          unit_of_measurement: km
+    note:
+      selector:
+        text:

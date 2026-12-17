@@ -1,0 +1,739 @@
+/* Garage – Dashboard-Karte für Home Assistant (ohne externe Abhängigkeiten) */
+
+/* Muss zu FRONTEND_VERSION in const.py passen: damit erkennt die Karte, dass der Browser eine alte Version geladen hat */
+const CARD_VERSION = "0.1.0";
+
+/* ===================== Texte =====================
+   Die Texte liegen in translations/<sprache>.json (de.json, en.json, ...). */
+const TEXTS_URL = "/garage_static/translations";
+const TR = {};
+const TR_LOADING = {};
+const loadTexts = (lang) => {
+  if (!(lang in TR_LOADING)) {
+    TR_LOADING[lang] = fetch(`${TEXTS_URL}/${encodeURIComponent(lang)}.json`, { cache: "no-cache" })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+      .then((d) => { TR[lang] = d && typeof d === "object" ? d : null; });
+  }
+  return TR_LOADING[lang];
+};
+const loadLanguage = async (lang) => {
+  await loadTexts("en");
+  if (lang !== "en") {
+    await loadTexts(lang);
+    if (!TR[lang] && lang.includes("-")) await loadTexts(lang.split("-")[0]);
+  }
+};
+const usableLang = (lang) => (TR[lang] ? lang : TR[lang.split("-")[0]] ? lang.split("-")[0] : "en");
+const pickLang = (setting, hass) =>
+  setting && setting !== "auto"
+    ? String(setting).toLowerCase()
+    : String(hass?.locale?.language || hass?.language || "en").toLowerCase();
+const tr = (lang, key, params = {}) => {
+  if (!TR.en) return "";
+  const l = usableLang(lang);
+  let s = TR[l]?.[key] ?? TR.en[key] ?? key;
+  for (const [k, v] of Object.entries(params)) s = s.replaceAll(`{${k}}`, v);
+  return s;
+};
+
+const h = (tag, props = {}, ...kids) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") el.className = v;
+    else if (k === "text") el.textContent = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k in el) el[k] = v;
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid);
+  return el;
+};
+
+/* ===================== Datum-Helfer ===================== */
+const parseDay = (s) => {
+  const [y, m, d] = String(s).slice(0, 10).split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const todayStr = () => ymd(new Date());
+const addMonthsStr = (s, months) => {
+  const d = parseDay(s);
+  const idx = d.getMonth() + months;
+  const y = d.getFullYear() + Math.floor(idx / 12);
+  const m = ((idx % 12) + 12) % 12;
+  const last = new Date(y, m + 1, 0).getDate();
+  return ymd(new Date(y, m, Math.min(d.getDate(), last)));
+};
+const SEVERITY = { overdue: 0, soon: 1, ok: 2, unset: 3 };
+const CARD_DEFAULTS = { title: "", vehicle: "", show_add: true };
+const BADGE_DEFAULTS = { vehicle: "", icon: "mdi:car-wrench", show_next: true };
+
+/* ===================== Stil ===================== */
+const STYLE = `
+  :host { display: block; }
+  ha-card { padding: 16px; box-sizing: border-box; }
+  .head { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 1.1rem; font-weight: 500; color: var(--primary-text-color); }
+  .head ha-icon { --mdc-icon-size: 22px; color: var(--secondary-text-color); }
+  .update { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -4px 0 12px; padding: 10px 12px; border-radius: 8px; background: var(--secondary-background-color); color: var(--primary-text-color); border: 1px solid var(--warning-color, #ff9800); font-size: 0.9rem; }
+  .veh { padding: 14px 0; border-top: 1px solid var(--divider-color); }
+  .veh:first-of-type { border-top: 0; padding-top: 0; }
+  .vtop { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .vname { font-size: 1rem; font-weight: 500; color: var(--primary-text-color); }
+  .plate { font-size: 0.8rem; color: var(--secondary-text-color); white-space: nowrap; }
+  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 2px 0 12px; font-size: 0.85rem; color: var(--secondary-text-color); }
+  .meta .sp { flex: 1; }
+  .icon-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--secondary-text-color); font: inherit; font-size: 0.8rem; cursor: pointer; }
+  .icon-btn:hover, .icon-btn:focus-visible { background: var(--secondary-background-color); color: var(--primary-text-color); }
+  .icon-btn ha-icon { --mdc-icon-size: 18px; }
+  .item { display: block; width: 100%; margin: 0 0 10px; padding: 0; border: 0; background: none; font: inherit; text-align: left; color: inherit; cursor: pointer; }
+  .item:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; border-radius: 6px; }
+  .line { display: flex; justify-content: space-between; gap: 12px; font-size: 0.9rem; margin-bottom: 4px; }
+  .lbl { color: var(--primary-text-color); }
+  .val { text-align: right; color: var(--secondary-text-color); }
+  .ok .val { color: var(--success-color, #43a047); }
+  .soon .val { color: var(--warning-color, #ffa600); }
+  .overdue .val { color: var(--error-color, #db4437); }
+  .bar { display: block; height: 6px; border-radius: 3px; background: var(--secondary-background-color); overflow: hidden; }
+  .fill { display: block; height: 100%; border-radius: 3px; background: var(--disabled-text-color, #9e9e9e); }
+  .ok .fill { background: var(--success-color, #43a047); }
+  .soon .fill { background: var(--warning-color, #ffa600); }
+  .overdue .fill { background: var(--error-color, #db4437); }
+  .sub { display: block; margin-top: 3px; font-size: 0.78rem; color: var(--secondary-text-color); }
+  .panel { margin: -2px 0 12px; padding: 10px 12px; border-radius: 8px; background: var(--secondary-background-color); font-size: 0.88rem; color: var(--primary-text-color); }
+  .panel p { margin: 0 0 8px; }
+  .panel .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .fld { display: flex; flex-direction: column; gap: 3px; margin: 0 0 10px; font-size: 0.8rem; color: var(--secondary-text-color); }
+  .fld input, .fld select { box-sizing: border-box; width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--divider-color); border-radius: 8px; background: var(--card-background-color, #fff); color: var(--primary-text-color); font: inherit; font-size: 0.9rem; }
+  .fld input:focus, .fld select:focus { outline: 2px solid var(--primary-color); outline-offset: 0; }
+  .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
+  .chk { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 0.9rem; color: var(--primary-text-color); cursor: pointer; }
+  .chk input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary-color); }
+  .btn { padding: 7px 14px; border: 1px solid var(--divider-color); border-radius: 8px; background: transparent; color: var(--primary-text-color); font: inherit; font-size: 0.85rem; cursor: pointer; }
+  .btn:hover, .btn:focus-visible { background: var(--secondary-background-color); }
+  .btn.primary { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.danger { color: var(--error-color, #db4437); border-color: var(--error-color, #db4437); }
+  .kmform { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 0 0 12px; }
+  .kmform .fld { margin: 0; flex: 1 1 140px; }
+  .empty { margin: 4px 0 12px; color: var(--secondary-text-color); font-size: 0.9rem; }
+  .add { margin-top: 4px; }
+  details { margin: 0 0 8px; border: 1px solid var(--divider-color); border-radius: 8px; padding: 0 12px; }
+  details[open] { padding-bottom: 4px; }
+  summary { cursor: pointer; padding: 10px 0; font-size: 0.9rem; font-weight: 500; color: var(--primary-text-color); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .chip { padding: 5px 12px; border: 1px solid var(--divider-color); border-radius: 16px; background: transparent; color: var(--primary-text-color); font: inherit; font-size: 0.85rem; cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
+  .custom { margin: 0 0 10px; padding: 10px; border: 1px solid var(--divider-color); border-radius: 8px; }
+  .err { margin: 0 0 8px; color: var(--error-color, #db4437); font-size: 0.85rem; }
+  .badge { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 10px 12px; border: 0; background: none; font: inherit; text-align: left; color: var(--primary-text-color); }
+  button.badge { cursor: pointer; }
+  .badge ha-icon { --mdc-icon-size: 26px; flex: none; }
+  .badge.ok ha-icon { color: var(--success-color, #43a047); }
+  .badge.soon ha-icon { color: var(--warning-color, #ffa600); }
+  .badge.overdue ha-icon { color: var(--error-color, #db4437); }
+  .badge .t1 { display: block; font-size: 0.95rem; font-weight: 500; }
+  .badge .t2 { display: block; font-size: 0.78rem; color: var(--secondary-text-color); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+`;
+
+/* ===================== Gemeinsame Auswertung ===================== */
+class GarageBase extends HTMLElement {
+  _lang() { return pickLang(this._cfg?.language && this._cfg.language !== "auto" ? this._cfg.language : this._langSetting, this._hass); }
+  _t(key, params) { return tr(this._lang(), key, params); }
+  _locale() {
+    const l = usableLang(this._lang());
+    const tag = l === "de" ? "de-DE" : l === "en" ? "en-GB" : l;
+    try { return Intl.DateTimeFormat.supportedLocalesOf([tag])[0] || "en-GB"; } catch (e) { return "en-GB"; }
+  }
+  _fmtDate(iso) {
+    try { return parseDay(iso).toLocaleDateString(this._locale(), { day: "2-digit", month: "2-digit", year: "numeric" }); } catch (e) { return String(iso); }
+  }
+  _fmtNum(n) { return Math.round(n).toLocaleString(this._locale()); }
+  _km(n) { return `${this._fmtNum(n)} km`; }
+
+  _ensureTexts() {
+    const lang = this._lang();
+    if (this._loadingFor === lang) return;
+    this._loadingFor = lang;
+    loadLanguage(lang).then(() => {
+      if (this._loadingFor !== lang) return;
+      this._textsReady();
+    });
+  }
+  _textsReady() { this._render(); }
+
+  async _ensureSubscribed() {
+    if (this._unsub || this._subscribing || !this._hass || !this.isConnected) return;
+    this._subscribing = true;
+    try {
+      this._unsub = await this._hass.connection.subscribeMessage((data) => this._onData(data), { type: "garage/subscribe" });
+    } catch (e) {
+      console.error("Garage: subscribe failed", e);
+    } finally {
+      this._subscribing = false;
+    }
+  }
+  connectedCallback() { this._ensureSubscribed(); }
+  disconnectedCallback() { if (this._unsub) { this._unsub(); this._unsub = null; } }
+
+  _vehicles() {
+    const all = this._data?.vehicles || [];
+    const want = String(this._cfg?.vehicle || "").trim().toLowerCase();
+    if (!want) return all;
+    return all.filter((v) => [v.id, v.name, v.plate].some((x) => String(x || "").toLowerCase() === want));
+  }
+
+  /* "5 Wochen" für Tageszahlen */
+  _span(days) {
+    if (days >= 90) return this._t("span_months", { n: Math.round(days / 30.44) });
+    if (days >= 21) return this._t("span_weeks", { n: Math.round(days / 7) });
+    return this._t("span_days", { n: days });
+  }
+
+  _dayText(days) {
+    if (days < 0) return days === -1 ? this._t("late_yesterday") : this._t("late_span", { span: this._t("span_days", { n: -days }) });
+    if (days === 0) return this._t("due_today");
+    if (days === 1) return this._t("due_tomorrow");
+    return this._t("in_span", { span: this._span(days) });
+  }
+
+  _kmText(item) {
+    if (item.km_left == null) return "";
+    if (item.km_left <= 0) return this._t("km_over", { km: this._km(-item.km_left) });
+    if (item.forecast_days != null) return this._t("km_left_eta", { km: this._km(item.km_left), span: this._span(item.forecast_days) });
+    return this._t("km_left", { km: this._km(item.km_left) });
+  }
+
+  _seasonName(season) { return this._t(season === "winter" ? "season_winter" : "season_summer"); }
+
+  /* Beschriftung, Statustext und Zusatzzeile einer Fälligkeit */
+  _itemInfo(item) {
+    const kind = item.kind;
+    let label = kind === "custom" ? item.name : this._t(`kind_${kind}`);
+    let main = "";
+    let sub = "";
+    if (item.status === "unset") {
+      main = this._t("unset");
+    } else if (kind === "ins_km") {
+      main = this._t("ins_used", { used: this._fmtNum(item.used), limit: this._fmtNum(item.limit) });
+      const bits = [];
+      if (item.status === "overdue") bits.push(this._t("ins_exceeded"));
+      else if (item.projected != null) bits.push(this._t("ins_projected", { km: this._fmtNum(item.projected) }));
+      if (item.exceed_date && item.status !== "overdue") bits.push(this._t("ins_exceed", { date: this._fmtDate(item.exceed_date) }));
+      bits.push(this._t("ins_period", { date: this._fmtDate(item.end_date) }));
+      sub = bits.join(" · ");
+    } else if (kind === "tires") {
+      label = this._t("tires_label", { season: this._seasonName(item.current) });
+      main = item.days_left < 0
+        ? this._t("tires_switch_now", { season: this._seasonName(item.target) })
+        : `${this._t("tires_from", { season: this._seasonName(item.target), date: this._fmtDate(item.due_date) })}`;
+      if (item.days_left >= 0) sub = this._dayText(item.days_left);
+    } else {
+      const parts = [];
+      const dateFirst = item.basis !== "km";
+      const dayPart = item.days_left != null ? this._dayText(item.days_left) : "";
+      const kmPart = this._kmText(item);
+      if (dateFirst) parts.push(dayPart, kmPart); else parts.push(kmPart, dayPart);
+      main = parts.filter(Boolean)[0] || "";
+      const rest = parts.filter(Boolean).slice(1);
+      const targets = [];
+      if (item.due_date) targets.push(this._fmtDate(item.due_date));
+      if (item.due_km != null) targets.push(this._km(item.due_km));
+      sub = [...rest.map((x) => x), targets.length ? this._t("target", { value: targets.join(" / ") }) : ""].filter(Boolean).join(" · ");
+      if (kind === "ins_change") label = this._t("ins_change_label", { date: this._fmtDate(item.due_date) });
+    }
+    const pct = item.status === "overdue" ? 100 : Math.max(item.status === "unset" ? 0 : 4, Math.round((item.fraction ?? 1) * 100));
+    return { label, main, sub, pct };
+  }
+
+  _sorted(items) {
+    return [...items].sort((a, b) => (SEVERITY[a.status] - SEVERITY[b.status]) || ((a.eta_days ?? 1e9) - (b.eta_days ?? 1e9)));
+  }
+}
+
+/* ===================== Karte ===================== */
+class GarageCard extends GarageBase {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._cfg = { ...CARD_DEFAULTS };
+    this._data = null;
+    this._langSetting = "auto";
+    this._ui = { km: null, open: null, form: null, edit: null };
+    this._sig = "";
+    this._flash = "";
+  }
+
+  static getStubConfig() { return {}; }
+  static getConfigElement() { return document.createElement("garage-card-editor"); }
+
+  setConfig(config) {
+    this._cfg = { ...CARD_DEFAULTS, ...config };
+    this._build();
+  }
+  getCardSize() { return 3 + (this._vehicles().length || 1) * 3; }
+  getGridOptions() { return { columns: 12, min_columns: 6 }; }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._ensureSubscribed();
+    this._ensureTexts();
+  }
+
+  _call(msg) { return this._hass.callWS(msg); }
+
+  _build() {
+    this._title = h("div", { class: "head" });
+    this._updateBar = h("div", { class: "update", hidden: true, role: "alert" });
+    this._body = h("div", {});
+    this._card = h("ha-card", {}, this._updateBar, this._title, this._body);
+    this.shadowRoot.replaceChildren(h("style", { text: STYLE }), this._card);
+    this._sig = "";
+    this._render();
+  }
+
+  _onData(data) {
+    this._data = data;
+    this._langSetting = data.language || "auto";
+    this._ensureTexts();
+    const sig = JSON.stringify(data) + this._lang();
+    if (sig === this._sig) return;
+    if (this._busy()) { this._pending = true; return; }
+    this._render();
+  }
+
+  _busy() { return Boolean(this._ui.km || this._ui.form || this._ui.edit); }
+  _setUi(patch) {
+    this._ui = { ...this._ui, ...patch };
+    if (!this._busy() && this._pending) this._pending = false;
+    this._render();
+  }
+
+  _render() {
+    if (!this._body || !this._data || !TR.en) return;
+    this._sig = JSON.stringify(this._data) + this._lang();
+    this._card.lang = usableLang(this._lang());
+    const title = this._cfg.title;
+    this._title.replaceChildren(h("ha-icon", { icon: "mdi:car" }), h("span", { text: title || this._t("title") }));
+    this._renderUpdate();
+
+    const vehicles = this._vehicles();
+    const blocks = vehicles.map((v) => (this._ui.edit === v.id ? this._editor(v) : this._vehicleBlock(v)));
+    if (this._ui.edit === "new") blocks.push(this._editor(null));
+    if (!vehicles.length && this._ui.edit !== "new") blocks.push(h("p", { class: "empty", text: this._t("no_vehicles") }));
+    if (this._cfg.show_add && this._ui.edit !== "new") {
+      blocks.push(h("button", { type: "button", class: "btn add", onclick: () => this._setUi({ edit: "new", km: null, form: null }), text: this._t("add_vehicle") }));
+    }
+    this._body.replaceChildren(...blocks);
+  }
+
+  _renderUpdate() {
+    const stale = this._data?.version && this._data.version !== CARD_VERSION;
+    this._updateBar.hidden = !stale;
+    if (stale) {
+      this._updateBar.replaceChildren(
+        h("span", { text: this._t("update_available") }),
+        h("button", { type: "button", class: "btn", text: this._t("reload"), onclick: () => location.reload() }),
+      );
+    }
+  }
+
+  /* ---------- Fahrzeug ---------- */
+  _vehicleBlock(v) {
+    const meta = [];
+    meta.push(h("span", { text: v.odometer != null ? this._km(v.odometer) : this._t("no_odometer") }));
+    if (v.avg_km_month) meta.push(h("span", { text: this._t("per_month", { km: this._fmtNum(v.avg_km_month) }) }));
+    meta.push(h("span", { class: "sp" }));
+    if (v.odometer_writable) {
+      meta.push(h("button", { type: "button", class: "icon-btn", onclick: () => this._setUi({ km: v.id, form: null, open: null }) }, h("ha-icon", { icon: "mdi:counter" }), this._t("enter_km")));
+    }
+    meta.push(h("button", { type: "button", class: "icon-btn", "aria-label": this._t("edit"), onclick: () => this._setUi({ edit: v.id, km: null, form: null }) }, h("ha-icon", { icon: "mdi:pencil" }), this._t("edit")));
+
+    const nodes = [
+      h("div", { class: "vtop" }, h("span", { class: "vname", text: v.name }), v.plate ? h("span", { class: "plate", text: v.plate }) : null),
+      h("div", { class: "meta" }, meta),
+    ];
+    if (this._ui.km === v.id) nodes.push(this._kmForm(v));
+    const items = this._sorted(v.items);
+    if (!items.length) nodes.push(h("p", { class: "empty", text: this._t("no_items") }));
+    for (const item of items) {
+      nodes.push(this._itemRow(v, item));
+      if (this._ui.open === `${v.id}:${item.id}`) nodes.push(this._itemPanel(v, item));
+    }
+    if (this._flash === v.id) nodes.push(h("p", { class: "err", role: "alert", text: this._t("save_failed") }));
+    return h("section", { class: "veh" }, nodes);
+  }
+
+  _itemRow(v, item) {
+    const info = this._itemInfo(item);
+    const key = `${v.id}:${item.id}`;
+    const open = this._ui.open === key;
+    return h("button", {
+      type: "button", class: `item ${item.status}`, "aria-expanded": String(open),
+      onclick: () => this._setUi({ open: open ? null : key, form: null, km: null }),
+    },
+    h("span", { class: "line" }, h("span", { class: "lbl", text: info.label }), h("span", { class: "val", text: info.main })),
+    h("span", { class: "bar" }, h("span", { class: "fill", style: `width: ${info.pct}%` })),
+    info.sub ? h("span", { class: "sub", text: info.sub }) : null);
+  }
+
+  _itemPanel(v, item) {
+    const key = `${v.id}:${item.id}`;
+    if (this._ui.form === key) return this._doneForm(v, item);
+    const actions = [];
+    const edit = () => this._setUi({ edit: v.id, open: null, form: null });
+    if (item.status === "unset" || item.kind === "ins_km") {
+      actions.push(h("button", { type: "button", class: "btn", text: this._t(item.kind === "ins_km" ? "edit_insurance" : "set_date"), onclick: edit }));
+    } else {
+      actions.push(h("button", { type: "button", class: "btn primary", text: this._t("done"), onclick: () => this._setUi({ form: key }) }));
+    }
+    const hint = item.kind === "ins_km" && item.status !== "unset" ? h("p", { text: this._t("ins_hint") }) : null;
+    return h("div", { class: "panel" }, hint, h("div", { class: "actions" }, actions));
+  }
+
+  /* ---------- Kilometerstand ---------- */
+  _kmForm(v) {
+    const input = h("input", { type: "number", min: "0", step: "1", inputMode: "numeric", value: v.odometer ?? "" });
+    const save = async () => {
+      const km = Number(input.value);
+      if (input.value === "" || !(km >= 0)) { input.focus(); return; }
+      try { await this._call({ type: "garage/set_odometer", vehicle_id: v.id, km }); this._flash = ""; } catch (e) { this._flash = v.id; }
+      this._setUi({ km: null });
+    };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); if (e.key === "Escape") this._setUi({ km: null }); });
+    setTimeout(() => input.focus(), 0);
+    return h("div", { class: "kmform" },
+      h("label", { class: "fld" }, h("span", { text: this._t("odometer_now") }), input),
+      h("button", { type: "button", class: "btn primary", text: this._t("save"), onclick: save }),
+      h("button", { type: "button", class: "btn", text: this._t("cancel"), onclick: () => this._setUi({ km: null }) }));
+  }
+
+  /* ---------- Erledigt-Formular ---------- */
+  _doneForm(v, item) {
+    const cfg = item.kind === "service" ? v.config.service : item.kind === "tuv" ? v.config.tuv : v.config.custom.find((c) => c.id === item.id) || {};
+    const date = h("input", { type: "date", value: todayStr() });
+    const km = h("input", { type: "number", min: "0", step: "1", value: v.odometer ?? "" });
+    const nextDate = h("input", { type: "date" });
+    const nextKm = h("input", { type: "number", min: "0", step: "1" });
+    let touchedDate = false;
+    let touchedKm = false;
+    const recalc = () => {
+      if (!touchedDate) nextDate.value = cfg.interval_months && date.value ? addMonthsStr(date.value, cfg.interval_months) : "";
+      if (!touchedKm) nextKm.value = cfg.interval_km && km.value !== "" ? String(Number(km.value) + cfg.interval_km) : "";
+    };
+    date.addEventListener("input", recalc);
+    km.addEventListener("input", recalc);
+    nextDate.addEventListener("input", () => { touchedDate = true; });
+    nextKm.addEventListener("input", () => { touchedKm = true; });
+    recalc();
+
+    const field = (label, el) => h("label", { class: "fld" }, h("span", { text: label }), el);
+    const nodes = [];
+    const msg = { type: "garage/complete", vehicle_id: v.id, item_id: item.id };
+    let collect = () => {};
+    if (item.kind === "tires") {
+      nodes.push(h("p", { text: this._t("confirm_tires", { season: this._seasonName(item.target) }) }));
+    } else if (item.kind === "ins_change") {
+      nodes.push(h("p", { text: this._t("confirm_insurance") }));
+    } else if (item.kind === "tuv") {
+      nodes.push(h("div", { class: "two" }, field(this._t("done_on"), date), field(this._t("next_date"), nextDate)));
+      collect = () => ({ date: date.value || undefined, next_date: nextDate.value || undefined });
+    } else {
+      nodes.push(h("div", { class: "two" }, field(this._t("done_on"), date), field(this._t("odometer_now"), km)));
+      nodes.push(h("div", { class: "two" }, field(this._t("next_date"), nextDate), field(this._t("next_km"), nextKm)));
+      collect = () => ({
+        date: date.value || undefined,
+        km: km.value !== "" ? Number(km.value) : undefined,
+        next_date: nextDate.value || undefined,
+        next_km: nextKm.value !== "" ? Number(nextKm.value) : undefined,
+      });
+    }
+    const save = async () => {
+      try { await this._call({ ...msg, ...collect() }); this._flash = ""; } catch (e) { this._flash = v.id; }
+      this._setUi({ form: null, open: null });
+    };
+    return h("div", { class: "panel" }, nodes,
+      h("div", { class: "actions" },
+        h("button", { type: "button", class: "btn primary", text: this._t("done"), onclick: save }),
+        h("button", { type: "button", class: "btn", text: this._t("cancel"), onclick: () => this._setUi({ form: null }) })));
+  }
+
+  /* ---------- Fahrzeug anlegen / bearbeiten ---------- */
+  _personStates() {
+    return Object.values(this._hass?.states || {}).filter((s) => s.entity_id.startsWith("person."));
+  }
+  _odometerEntities(current) {
+    const ids = Object.values(this._hass?.states || {})
+      .filter((s) => s.entity_id.startsWith("input_number.") || (s.entity_id.startsWith("sensor.") && s.attributes?.device_class === "distance"))
+      .map((s) => s.entity_id);
+    if (current && !ids.includes(current)) ids.push(current);
+    return ids.sort();
+  }
+
+  _editor(v) {
+    const isNew = !v;
+    const draft = isNew
+      ? {
+          name: "", plate: "", persons: [], odometer: "", odometer_entity: "", est_year_km: "",
+          tuv: { enabled: true, due_date: "", interval_months: 24 },
+          service: { enabled: true, due_date: "", due_km: "", interval_months: 12, interval_km: 15000 },
+          tires: { enabled: false, current: "summer" },
+          insurance: { enabled: false, limit_km: "", start_date: "", start_km: "", cancel_md: "11-30", track_change: true },
+          custom: [],
+        }
+      : {
+          name: v.name, plate: v.plate, persons: [...v.persons], odometer: v.odometer ?? "", odometer_entity: v.odometer_entity,
+          est_year_km: v.est_year_km ?? "",
+          tuv: { ...v.config.tuv }, service: { ...v.config.service }, tires: { ...v.config.tires },
+          insurance: { ...v.config.insurance }, custom: v.config.custom.map((c) => ({ ...c })),
+        };
+    for (const group of [draft.tuv, draft.service, draft.insurance]) {
+      for (const k of Object.keys(group)) if (group[k] === null) group[k] = "";
+    }
+    for (const c of draft.custom) for (const k of Object.keys(c)) if (c[k] === null) c[k] = "";
+
+    const field = (obj, key, label, type = "text", extra = {}) =>
+      h("label", { class: "fld" }, h("span", { text: label }),
+        h("input", { type, value: obj[key] ?? "", oninput: (e) => { obj[key] = e.target.value; }, ...extra }));
+    const check = (obj, key, label) =>
+      h("label", { class: "chk" }, h("input", { type: "checkbox", checked: Boolean(obj[key]), onchange: (e) => { obj[key] = e.target.checked; } }), label);
+    const section = (title, ...kids) => h("details", { open: isNew }, h("summary", { text: title }), kids);
+
+    const persons = h("div", { class: "chips" }, this._personStates().map((s) => {
+      const chip = h("button", { type: "button", class: "chip", "aria-pressed": String(draft.persons.includes(s.entity_id)), text: s.attributes.friendly_name || s.entity_id });
+      chip.addEventListener("click", () => {
+        const i = draft.persons.indexOf(s.entity_id);
+        if (i >= 0) draft.persons.splice(i, 1); else draft.persons.push(s.entity_id);
+        chip.setAttribute("aria-pressed", String(i < 0));
+      });
+      return chip;
+    }));
+
+    const entitySelect = h("select", { onchange: (e) => { draft.odometer_entity = e.target.value; } },
+      h("option", { value: "", text: this._t("f_no_helper") }),
+      this._odometerEntities(draft.odometer_entity).map((id) => h("option", { value: id, text: this._hass.states[id]?.attributes?.friendly_name ? `${this._hass.states[id].attributes.friendly_name} (${id})` : id, selected: id === draft.odometer_entity })));
+
+    const tiresSelect = h("select", { onchange: (e) => { draft.tires.current = e.target.value; } },
+      ["summer", "winter"].map((s) => h("option", { value: s, text: this._seasonName(s), selected: draft.tires.current === s })));
+
+    const customBox = h("div", {});
+    const renderCustom = () => {
+      customBox.replaceChildren(
+        ...draft.custom.map((c, i) => h("div", { class: "custom" },
+          field(c, "name", this._t("f_custom_name")),
+          h("div", { class: "two" }, field(c, "due_date", this._t("f_due_date"), "date"), field(c, "due_km", this._t("f_due_km"), "number")),
+          h("div", { class: "two" }, field(c, "interval_months", this._t("f_interval_months"), "number"), field(c, "interval_km", this._t("f_interval_km"), "number")),
+          h("button", { type: "button", class: "btn danger", text: this._t("remove"), onclick: () => { draft.custom.splice(i, 1); renderCustom(); } }))),
+        h("button", { type: "button", class: "btn", text: this._t("add_custom"), onclick: () => { draft.custom.push({ name: "", due_date: "", due_km: "", interval_months: "", interval_km: "" }); renderCustom(); } }));
+    };
+    renderCustom();
+
+    const error = h("p", { class: "err", role: "alert", hidden: true });
+    const save = async () => {
+      if (!draft.name.trim()) { error.textContent = this._t("name_required"); error.hidden = false; return; }
+      const payload = JSON.parse(JSON.stringify(draft));
+      try {
+        await this._call({ type: "garage/save_vehicle", ...(isNew ? {} : { vehicle_id: v.id }), vehicle: payload });
+        this._flash = "";
+        this._setUi({ edit: null });
+      } catch (e) {
+        error.textContent = this._t("save_failed");
+        error.hidden = false;
+      }
+    };
+    const remove = async () => {
+      if (!window.confirm(this._t("delete_confirm", { name: v.name }))) return;
+      try { await this._call({ type: "garage/delete_vehicle", vehicle_id: v.id }); } catch (e) { /* bleibt stehen */ }
+      this._setUi({ edit: null });
+    };
+
+    return h("section", { class: "veh" },
+      h("div", { class: "vname", text: isNew ? this._t("add_vehicle") : this._t("edit_vehicle", { name: v.name }) }),
+      h("div", { class: "meta" }),
+      h("div", { class: "two" }, field(draft, "name", this._t("f_name")), field(draft, "plate", this._t("f_plate"))),
+      h("span", { class: "fld" }, h("span", { text: this._t("f_persons") })), persons,
+      h("div", { class: "two" }, field(draft, "odometer", this._t("f_odometer"), "number", { min: "0" }), field(draft, "est_year_km", this._t("f_est_year"), "number", { min: "0" })),
+      h("label", { class: "fld" }, h("span", { text: this._t("f_helper") }), entitySelect),
+      section(this._t("sec_tuv"), check(draft.tuv, "enabled", this._t("f_enabled")),
+        h("div", { class: "two" }, field(draft.tuv, "due_date", this._t("f_due_date"), "date"), field(draft.tuv, "interval_months", this._t("f_interval_months"), "number"))),
+      section(this._t("sec_service"), check(draft.service, "enabled", this._t("f_enabled")),
+        h("div", { class: "two" }, field(draft.service, "due_date", this._t("f_due_date"), "date"), field(draft.service, "due_km", this._t("f_due_km"), "number")),
+        h("div", { class: "two" }, field(draft.service, "interval_months", this._t("f_interval_months"), "number"), field(draft.service, "interval_km", this._t("f_interval_km"), "number"))),
+      section(this._t("sec_tires"), check(draft.tires, "enabled", this._t("f_enabled")),
+        h("label", { class: "fld" }, h("span", { text: this._t("f_tires_current") }), tiresSelect)),
+      section(this._t("sec_insurance"), check(draft.insurance, "enabled", this._t("f_enabled")),
+        field(draft.insurance, "limit_km", this._t("f_ins_limit"), "number"),
+        h("div", { class: "two" }, field(draft.insurance, "start_date", this._t("f_ins_start"), "date"), field(draft.insurance, "start_km", this._t("f_ins_start_km"), "number")),
+        field(draft.insurance, "cancel_md", this._t("f_ins_cancel"), "text", { placeholder: "11-30", maxLength: 5 }),
+        check(draft.insurance, "track_change", this._t("f_ins_track"))),
+      section(this._t("sec_custom"), customBox),
+      error,
+      h("div", { class: "actions", style: "display:flex;flex-wrap:wrap;gap:8px;margin-top:8px" },
+        h("button", { type: "button", class: "btn primary", text: this._t("save"), onclick: save }),
+        h("button", { type: "button", class: "btn", text: this._t("cancel"), onclick: () => this._setUi({ edit: null }) }),
+        isNew ? null : h("button", { type: "button", class: "btn danger", text: this._t("delete"), onclick: remove })));
+  }
+}
+
+/* ===================== Mini-Anzeige ===================== */
+class GarageBadge extends GarageBase {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._cfg = { ...BADGE_DEFAULTS };
+    this._data = null;
+    this._langSetting = "auto";
+  }
+  static getStubConfig() { return {}; }
+  static getConfigElement() { return document.createElement("garage-badge-editor"); }
+
+  setConfig(config) {
+    this._cfg = { ...BADGE_DEFAULTS, ...config };
+    this._card = h("ha-card", {});
+    this.shadowRoot.replaceChildren(h("style", { text: STYLE }), this._card);
+    this._render();
+  }
+  getCardSize() { return 1; }
+  getGridOptions() { return { columns: 6, rows: "auto", min_columns: 3, min_rows: 1 }; }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._ensureSubscribed();
+    this._ensureTexts();
+  }
+  _onData(data) { this._data = data; this._langSetting = data.language || "auto"; this._ensureTexts(); this._render(); }
+
+  _tapAction() { return this._cfg.tap_action && this._cfg.tap_action.action ? this._cfg.tap_action : { action: "none" }; }
+  _fireTap() {
+    this.dispatchEvent(new CustomEvent("hass-action", {
+      bubbles: true, composed: true, detail: { config: { tap_action: this._tapAction() }, action: "tap" },
+    }));
+  }
+
+  _render() {
+    if (!this._card || !this._data || !TR.en) return;
+    const vehicles = this._vehicles();
+    const items = vehicles.flatMap((v) => v.items.filter((i) => i.status === "overdue" || i.status === "soon").map((i) => ({ v, i })));
+    const overdue = items.filter((x) => x.i.status === "overdue").length;
+    const soon = items.length - overdue;
+    const status = overdue ? "overdue" : soon ? "soon" : "ok";
+    let headline;
+    if (!vehicles.length) headline = this._t("no_vehicles_short");
+    else if (!items.length) headline = this._t("badge_ok");
+    else headline = [overdue ? this._t("badge_overdue", { n: overdue }) : "", soon ? this._t("badge_soon", { n: soon }) : ""].filter(Boolean).join(" · ");
+    let detail = "";
+    if (this._cfg.show_next && items.length) {
+      const sorted = items.sort((a, b) => (SEVERITY[a.i.status] - SEVERITY[b.i.status]) || ((a.i.eta_days ?? 1e9) - (b.i.eta_days ?? 1e9)));
+      detail = sorted.slice(0, 2).map(({ v, i }) => `${vehicles.length > 1 ? `${v.name}: ` : ""}${this._itemInfo(i).label}`).join(" · ");
+    }
+    const tap = this._tapAction().action !== "none";
+    const inner = [
+      h("ha-icon", { icon: this._cfg.icon || BADGE_DEFAULTS.icon }),
+      h("span", {}, h("span", { class: "t1", text: headline }), detail ? h("span", { class: "t2", text: detail }) : null),
+    ];
+    const cls = `badge ${status}`;
+    const el = tap
+      ? h("button", { type: "button", class: cls, "aria-label": `${headline}. ${detail}`, onclick: () => this._fireTap() }, inner)
+      : h("div", { class: cls, role: "group", "aria-label": `${headline}. ${detail}` }, inner);
+    this._card.replaceChildren(el);
+    this._card.lang = usableLang(this._lang());
+  }
+}
+
+/* ===================== Editoren (ha-form) ===================== */
+class GarageEditorBase extends HTMLElement {
+  setConfig(config) { this._config = { ...config }; this._render(); }
+  set hass(hass) { this._hass = hass; this._ensureVehicles(); this._render(); }
+  _lang() { return pickLang("auto", this._hass); }
+  _ensureVehicles() {
+    if (this._vehiclesRequested || !this._hass) return;
+    this._vehiclesRequested = true;
+    this._hass.connection.subscribeMessage((data) => {
+      this._vehicles = data.vehicles || [];
+      this._render();
+    }, { type: "garage/subscribe" }).then((unsub) => { this._unsub = unsub; }).catch(() => {});
+  }
+  disconnectedCallback() { if (this._unsub) { this._unsub(); this._unsub = null; this._vehiclesRequested = false; } }
+
+  _schema(lang) {
+    const select = (options, extra = {}) => ({ select: { mode: "dropdown", options, ...extra } });
+    const vehicles = [{ value: "", label: tr(lang, "opt_vehicle_all") }, ...(this._vehicles || []).map((v) => ({ value: v.id, label: v.plate ? `${v.name} (${v.plate})` : v.name }))];
+    return this._fields(lang, select, vehicles);
+  }
+
+  _render() {
+    if (!this._config || !this._hass) return;
+    const lang = this._lang();
+    if (this._loadedFor !== lang) { this._loadedFor = lang; loadLanguage(lang).then(() => this._render()); }
+    if (!TR.en) return;
+    if (!this._form) {
+      this._form = document.createElement("ha-form");
+      this._form.addEventListener("value-changed", (ev) => this._changed(ev));
+      this.append(this._form);
+    }
+    this._form.hass = this._hass;
+    this._form.data = { ...this._defaults, ...this._config };
+    this._form.schema = this._schema(lang);
+    this._form.computeLabel = (schema) => tr(lang, `${this._prefix}${schema.name}`);
+  }
+
+  _changed(ev) {
+    ev.stopPropagation();
+    const value = { ...this._config, ...ev.detail.value };
+    for (const k of Object.keys(value)) {
+      if (k === "type") continue;
+      if (k in this._defaults && JSON.stringify(value[k]) === JSON.stringify(this._defaults[k])) delete value[k];
+      else if (value[k] === undefined || (value[k] === "" && k !== "title") || (k === "tap_action" && (!value[k] || value[k].action === "none"))) delete value[k];
+    }
+    this._config = value;
+    this._render();
+    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: value }, bubbles: true, composed: true }));
+  }
+}
+
+class GarageCardEditor extends GarageEditorBase {
+  get _defaults() { return CARD_DEFAULTS; }
+  get _prefix() { return "ed_card_"; }
+  _fields(lang, select, vehicles) {
+    return [
+      { name: "title", selector: { text: {} } },
+      { name: "vehicle", selector: select(vehicles) },
+      { name: "show_add", selector: { boolean: {} } },
+    ];
+  }
+}
+
+class GarageBadgeEditor extends GarageEditorBase {
+  get _defaults() { return BADGE_DEFAULTS; }
+  get _prefix() { return "ed_badge_"; }
+  _fields(lang, select, vehicles) {
+    return [
+      { name: "vehicle", selector: select(vehicles) },
+      { name: "show_next", selector: { boolean: {} } },
+      { name: "icon", selector: { icon: {} } },
+      { name: "tap_action", selector: { ui_action: {} } },
+    ];
+  }
+}
+
+customElements.define("garage-card", GarageCard);
+customElements.define("garage-card-editor", GarageCardEditor);
+customElements.define("garage-badge", GarageBadge);
+customElements.define("garage-badge-editor", GarageBadgeEditor);
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "garage-card",
+  name: "Garage",
+  description: "Vehicles with inspection, service, tire change, insurance mileage and reminders",
+  preview: false,
+});
+const _deUi = String((typeof navigator !== "undefined" && navigator.language) || "").toLowerCase().startsWith("de");
+window.customCards.push({
+  type: "garage-badge",
+  name: _deUi ? "Garage Mini-Anzeige" : "Garage mini display",
+  description: _deUi
+    ? "Winzige Info-Anzeige (nur lesen): ist beim Auto etwas bald fällig oder überfällig? Mini, Übersicht, TÜV, Service"
+    : "Tiny read-only info display: is anything due soon or overdue? Mini, overview, inspection, service",
+  preview: true,
+});

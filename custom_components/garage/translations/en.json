@@ -1,0 +1,117 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Garage",
+        "description": "Sets up Garage. Afterwards, add the “Garage” card to a dashboard and create your vehicles there."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Garage is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Garage – settings",
+        "description": "General settings. The tire season applies to all vehicles: winter tires from the first day, summer tires from the second (format MM-DD, e.g. 10-15).",
+        "data": {
+          "language": "Language of the card and notifications",
+          "lead_days": "Warn … days before due",
+          "lead_km": "Warn … km before due",
+          "reminder_time": "Time of the reminders",
+          "overdue_repeat_days": "Overdue: repeat every … days (0 = once)",
+          "winter_from": "Winter tires from (MM-DD)",
+          "summer_from": "Summer tires from (MM-DD)"
+        }
+      },
+      "notify": {
+        "title": "Garage – notifications",
+        "description": "Choose the phone's notification service for each person. You pick a vehicle's people in the card."
+      }
+    },
+    "error": {
+      "invalid_day": "Please use the format MM-DD, e.g. 10-15."
+    }
+  },
+  "selector": {
+    "language": {
+      "options": {
+        "auto": "Automatic (same as Home Assistant)",
+        "de": "Deutsch",
+        "en": "English"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "odometer": {
+        "name": "Odometer"
+      },
+      "next_due": {
+        "name": "Next due"
+      },
+      "attention": {
+        "name": "Items due or overdue"
+      },
+      "insurance_remaining": {
+        "name": "Insurance: km remaining"
+      }
+    },
+    "binary_sensor": {
+      "needs_attention": {
+        "name": "Needs attention"
+      }
+    }
+  },
+  "services": {
+    "set_odometer": {
+      "name": "Set odometer",
+      "description": "Records the current odometer reading of a vehicle.",
+      "fields": {
+        "vehicle": {
+          "name": "Vehicle",
+          "description": "Name, plate or ID."
+        },
+        "km": {
+          "name": "Odometer",
+          "description": "New reading in km."
+        }
+      }
+    },
+    "complete_item": {
+      "name": "Complete item",
+      "description": "Marks inspection, service, tire change, insurance switch or a custom item as done and sets the next due date.",
+      "fields": {
+        "vehicle": {
+          "name": "Vehicle",
+          "description": "Name, plate or ID."
+        },
+        "item": {
+          "name": "Item",
+          "description": "Inspection (TÜV), service, tires, insurance, or the name of a custom item."
+        },
+        "date": {
+          "name": "Done on",
+          "description": "Default: today."
+        },
+        "km": {
+          "name": "Odometer",
+          "description": "Current reading, recorded right away."
+        },
+        "next_date": {
+          "name": "Next due date",
+          "description": "Otherwise calculated from the interval."
+        },
+        "next_km": {
+          "name": "Next due odometer",
+          "description": "Otherwise calculated from the interval."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Optional, stored in the history."
+        }
+      }
+    }
+  }
+}

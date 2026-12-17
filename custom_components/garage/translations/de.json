@@ -1,0 +1,117 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Garage",
+        "description": "Richtet die Garage ein. Danach findest du die Karte „Garage“ in der Kartenauswahl deines Dashboards und legst dort deine Fahrzeuge an."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Garage ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Garage – Einstellungen",
+        "description": "Allgemeine Einstellungen. Die Reifensaison gilt für alle Fahrzeuge: Winterreifen ab dem ersten, Sommerreifen ab dem zweiten Tag (Format MM-TT, z. B. 10-15).",
+        "data": {
+          "language": "Sprache der Karte und der Benachrichtigungen",
+          "lead_days": "Vorwarnung … Tage vor Fälligkeit",
+          "lead_km": "Vorwarnung … Kilometer vor Fälligkeit",
+          "reminder_time": "Uhrzeit der Erinnerungen",
+          "overdue_repeat_days": "Überfällig: alle … Tage wiederholen (0 = nur einmal)",
+          "winter_from": "Winterreifen ab (MM-TT)",
+          "summer_from": "Sommerreifen ab (MM-TT)"
+        }
+      },
+      "notify": {
+        "title": "Garage – Benachrichtigungen",
+        "description": "Wähle pro Person den Benachrichtigungsdienst des Handys. Die Personen eines Fahrzeugs stellst du in der Karte ein."
+      }
+    },
+    "error": {
+      "invalid_day": "Bitte im Format MM-TT angeben, z. B. 10-15."
+    }
+  },
+  "selector": {
+    "language": {
+      "options": {
+        "auto": "Automatisch (wie Home Assistant)",
+        "de": "Deutsch",
+        "en": "English"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "odometer": {
+        "name": "Kilometerstand"
+      },
+      "next_due": {
+        "name": "Nächste Fälligkeit"
+      },
+      "attention": {
+        "name": "Fälligkeiten (bald oder überfällig)"
+      },
+      "insurance_remaining": {
+        "name": "Versicherung: Kilometer übrig"
+      }
+    },
+    "binary_sensor": {
+      "needs_attention": {
+        "name": "Handlungsbedarf"
+      }
+    }
+  },
+  "services": {
+    "set_odometer": {
+      "name": "Kilometerstand setzen",
+      "description": "Trägt den aktuellen Kilometerstand eines Fahrzeugs ein.",
+      "fields": {
+        "vehicle": {
+          "name": "Fahrzeug",
+          "description": "Name, Kennzeichen oder ID."
+        },
+        "km": {
+          "name": "Kilometerstand",
+          "description": "Neuer Stand in km."
+        }
+      }
+    },
+    "complete_item": {
+      "name": "Fälligkeit erledigen",
+      "description": "Markiert TÜV, Service, Reifenwechsel, Versicherungswechsel oder eine eigene Fälligkeit als erledigt und setzt den nächsten Termin.",
+      "fields": {
+        "vehicle": {
+          "name": "Fahrzeug",
+          "description": "Name, Kennzeichen oder ID."
+        },
+        "item": {
+          "name": "Fälligkeit",
+          "description": "TÜV, Service, Reifen, Versicherung oder der Name einer eigenen Fälligkeit."
+        },
+        "date": {
+          "name": "Erledigt am",
+          "description": "Standard: heute."
+        },
+        "km": {
+          "name": "Kilometerstand",
+          "description": "Aktueller Stand, wird gleich eingetragen."
+        },
+        "next_date": {
+          "name": "Nächster Termin",
+          "description": "Sonst berechnet aus dem Intervall."
+        },
+        "next_km": {
+          "name": "Nächster Kilometerstand",
+          "description": "Sonst berechnet aus dem Intervall."
+        },
+        "note": {
+          "name": "Notiz",
+          "description": "Optional, landet in der Historie."
+        }
+      }
+    }
+  }
+}

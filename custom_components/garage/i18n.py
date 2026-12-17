@@ -1,0 +1,147 @@
+"""Texte der Benachrichtigungen (Deutsch / Englisch)."""
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+
+ITEM_NAMES = {
+    "de": {"tuv": "TÜV", "service": "Service", "tires": "Reifenwechsel", "ins_change": "Versicherungswechsel", "ins_km": "Jahreslaufleistung"},
+    "en": {"tuv": "Inspection", "service": "Service", "tires": "Tire change", "ins_change": "Insurance switch", "ins_km": "Annual mileage"},
+}
+SEASONS = {
+    "de": {"winter": "Winterreifen", "summer": "Sommerreifen"},
+    "en": {"winter": "winter tires", "summer": "summer tires"},
+}
+TEXTS: dict[str, dict[str, str]] = {
+    "de": {
+        "soon_title": "🔧 {vehicle}: {item} bald fällig",
+        "overdue_title": "⚠️ {vehicle}: {item} überfällig",
+        "tires_soon_title": "🛞 {vehicle}: Bald auf {season} wechseln",
+        "tires_overdue_title": "🛞 {vehicle}: Wechsel auf {season} überfällig",
+        "ins_change_title": "📄 {vehicle}: Versicherung prüfen",
+        "ins_change_body": "Stichtag zum Wechseln oder Kündigen: {date} (in {n} Tagen).",
+        "ins_change_today": "Heute ist der Stichtag zum Wechseln oder Kündigen.",
+        "ins_km_soon_title": "🛣️ {vehicle}: Jahreslaufleistung wird knapp",
+        "ins_km_soon_body": "Bisher {used} von {limit} km, Hochrechnung bis Jahresende: {projected} km.",
+        "ins_km_soon_date": " Das Limit ist voraussichtlich am {date} erreicht.",
+        "ins_km_over_title": "🛣️ {vehicle}: Jahreslaufleistung überschritten",
+        "ins_km_over_body": "{used} von {limit} km gefahren. Bitte bei der Versicherung melden oder anpassen.",
+        "due_on": "Fällig am {date} (in {n} Tagen)",
+        "due_today": "Heute fällig",
+        "due_late": "Seit {n} Tagen überfällig",
+        "km_left": "Noch {km} km",
+        "km_left_eta": "Noch {km} km (ca. {n} Tagen)",
+        "km_over": "{km} km überschritten",
+        "tires_due_on": "Empfohlen ab {date} (in {n} Tagen)",
+        "tires_late": "Empfohlen seit {date} ({n} Tage)",
+        "and": " · ",
+    },
+    "en": {
+        "soon_title": "🔧 {vehicle}: {item} due soon",
+        "overdue_title": "⚠️ {vehicle}: {item} overdue",
+        "tires_soon_title": "🛞 {vehicle}: Switch to {season} soon",
+        "tires_overdue_title": "🛞 {vehicle}: Switch to {season} overdue",
+        "ins_change_title": "📄 {vehicle}: Check your insurance",
+        "ins_change_body": "Deadline to switch or cancel: {date} (in {n} days).",
+        "ins_change_today": "Today is the deadline to switch or cancel.",
+        "ins_km_soon_title": "🛣️ {vehicle}: Annual mileage running low",
+        "ins_km_soon_body": "So far {used} of {limit} km, projected by year end: {projected} km.",
+        "ins_km_soon_date": " The limit will probably be reached on {date}.",
+        "ins_km_over_title": "🛣️ {vehicle}: Annual mileage exceeded",
+        "ins_km_over_body": "{used} of {limit} km driven. Tell your insurer or adjust the limit.",
+        "due_on": "Due {date} (in {n} days)",
+        "due_today": "Due today",
+        "due_late": "Overdue by {n} days",
+        "km_left": "{km} km left",
+        "km_left_eta": "{km} km left (about {n} days)",
+        "km_over": "{km} km over",
+        "tires_due_on": "Recommended from {date} (in {n} days)",
+        "tires_late": "Recommended since {date} ({n} days)",
+        "and": " · ",
+    },
+}
+
+
+def resolve_language(hass: HomeAssistant, setting: str) -> str:
+    """„auto“ = Sprache von Home Assistant; nur Deutsch und Englisch haben eigene Texte."""
+    lang = (hass.config.language if setting in (None, "", "auto") else setting) or "en"
+    return "de" if str(lang).lower().startswith("de") else "en"
+
+
+def fmt_date(lang: str, value: Any) -> str:
+    day = value if isinstance(value, date) else date.fromisoformat(str(value)[:10])
+    return day.strftime("%d.%m.%Y") if lang == "de" else day.strftime("%d %b %Y")
+
+
+def fmt_km(lang: str, value: float) -> str:
+    text = f"{round(value):,}"
+    return text.replace(",", ".") if lang == "de" else text
+
+
+def _t(lang: str, key: str, **params: Any) -> str:
+    return TEXTS.get(lang, TEXTS["en"])[key].format(**params)
+
+
+def item_label(lang: str, item: dict[str, Any]) -> str:
+    if item["kind"] == "custom":
+        return item.get("name") or "?"
+    return ITEM_NAMES[lang][item["kind"]]
+
+
+def when_text(lang: str, item: dict[str, Any]) -> str:
+    """Wann ist es fällig? Datum und/oder Kilometer in einem Satz."""
+    parts: list[str] = []
+    days = item.get("days_left")
+    if days is not None and item.get("due_date"):
+        if item["kind"] == "tires":
+            key = "tires_late" if days < 0 else "tires_due_on"
+            parts.append(_t(lang, key, date=fmt_date(lang, item["due_date"]), n=abs(days)))
+        elif days < 0:
+            parts.append(_t(lang, "due_late", n=-days))
+        elif days == 0:
+            parts.append(_t(lang, "due_today"))
+        else:
+            parts.append(_t(lang, "due_on", date=fmt_date(lang, item["due_date"]), n=days))
+    km = item.get("km_left")
+    if km is not None:
+        if km <= 0:
+            parts.append(_t(lang, "km_over", km=fmt_km(lang, -km)))
+        elif item.get("forecast_days") is not None:
+            parts.append(_t(lang, "km_left_eta", km=fmt_km(lang, km), n=item["forecast_days"]))
+        else:
+            parts.append(_t(lang, "km_left", km=fmt_km(lang, km)))
+    return _t(lang, "and").join(parts)
+
+
+def build_notification(lang: str, vehicle: str, item: dict[str, Any], kind: str) -> tuple[str, str]:
+    """Titel und Text. kind: "soon" oder "overdue"."""
+    k = item["kind"]
+    if k == "tires":
+        season = SEASONS[lang][item["target"]]
+        return _t(lang, f"tires_{kind}_title", vehicle=vehicle, season=season), when_text(lang, item)
+    if k == "ins_change":
+        days = item["days_left"]
+        body = (
+            _t(lang, "ins_change_today")
+            if days == 0
+            else _t(lang, "ins_change_body", date=fmt_date(lang, item["due_date"]), n=days)
+        )
+        return _t(lang, "ins_change_title", vehicle=vehicle), body
+    if k == "ins_km":
+        params = {
+            "used": fmt_km(lang, item["used"]),
+            "limit": fmt_km(lang, item["limit"]),
+            "projected": fmt_km(lang, item["projected"] or 0),
+        }
+        if kind == "overdue":
+            return _t(lang, "ins_km_over_title", vehicle=vehicle), _t(lang, "ins_km_over_body", **params)
+        body = _t(lang, "ins_km_soon_body", **params)
+        if item.get("exceed_date"):
+            body += _t(lang, "ins_km_soon_date", date=fmt_date(lang, item["exceed_date"]))
+        return _t(lang, "ins_km_soon_title", vehicle=vehicle), body
+    return (
+        _t(lang, f"{kind}_title", vehicle=vehicle, item=item_label(lang, item)),
+        when_text(lang, item),
+    )

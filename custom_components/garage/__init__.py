@@ -1,0 +1,240 @@
+"""Garage – Fahrzeuge mit TÜV, Service, Reifenwechsel, Versicherung und Erinnerungen."""
+from __future__ import annotations
+
+import hashlib
+from datetime import timedelta
+from pathlib import Path
+
+import voluptuous as vol
+
+from homeassistant.components import websocket_api
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.typing import ConfigType
+
+from .const import CARD_URL, DOMAIN, FRONTEND_VERSION, PLATFORMS, SIGNAL_UPDATED, TEXTS_URL
+from .manager import GarageManager
+
+DATE = vol.Any(None, "", cv.string)
+NUMBER = vol.Any(None, "", vol.Coerce(float))
+
+
+def _file_hash(path: Path) -> str:
+    return hashlib.md5(path.read_bytes(), usedforsecurity=False).hexdigest()[:8]
+
+
+def _manager(hass: HomeAssistant) -> GarageManager:
+    mgr = hass.data.get(DOMAIN)
+    if mgr is None:
+        raise ServiceValidationError("Garage ist nicht eingerichtet.")
+    return mgr
+
+
+def _opt_number(value):
+    return None if value in (None, "") else float(value)
+
+
+# ---------------------------- WebSocket-API für die Karte ----------------------------
+@websocket_api.websocket_command({vol.Required("type"): "garage/subscribe"})
+@callback
+def ws_subscribe(hass, connection, msg):
+    @callback
+    def forward():
+        mgr = hass.data.get(DOMAIN)
+        if mgr is not None:
+            connection.send_message(websocket_api.event_message(msg["id"], mgr.snapshot()))
+
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_UPDATED, forward)
+    connection.send_result(msg["id"])
+    forward()
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "garage/save_vehicle",
+        vol.Optional("vehicle_id"): cv.string,
+        vol.Required("vehicle"): dict,
+    }
+)
+@callback
+def ws_save_vehicle(hass, connection, msg):
+    vehicle_id = _manager(hass).save_vehicle(msg["vehicle"], msg.get("vehicle_id"))
+    if vehicle_id:
+        connection.send_result(msg["id"], {"id": vehicle_id})
+    else:
+        connection.send_error(msg["id"], "invalid", "Fahrzeug konnte nicht gespeichert werden (Name fehlt?)")
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "garage/delete_vehicle", vol.Required("vehicle_id"): cv.string}
+)
+@callback
+def ws_delete_vehicle(hass, connection, msg):
+    if _manager(hass).delete_vehicle(msg["vehicle_id"]):
+        connection.send_result(msg["id"])
+    else:
+        connection.send_error(msg["id"], "not_found", "Vehicle not found")
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "garage/set_odometer",
+        vol.Required("vehicle_id"): cv.string,
+        vol.Required("km"): vol.All(vol.Coerce(float), vol.Range(min=0, max=10_000_000)),
+    }
+)
+@websocket_api.async_response
+async def ws_set_odometer(hass, connection, msg):
+    if await _manager(hass).async_set_odometer(msg["vehicle_id"], msg["km"]):
+        connection.send_result(msg["id"])
+    else:
+        connection.send_error(msg["id"], "not_found", "Vehicle not found")
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "garage/complete",
+        vol.Required("vehicle_id"): cv.string,
+        vol.Required("item_id"): cv.string,
+        vol.Optional("date"): DATE,
+        vol.Optional("km"): NUMBER,
+        vol.Optional("next_date"): DATE,
+        vol.Optional("next_km"): NUMBER,
+        vol.Optional("note", default=""): vol.All(cv.string, vol.Length(max=200)),
+    }
+)
+@websocket_api.async_response
+async def ws_complete(hass, connection, msg):
+    from .logic import parse_date
+
+    ok = await _manager(hass).async_complete(
+        msg["vehicle_id"],
+        msg["item_id"],
+        parse_date(msg.get("date")),
+        _opt_number(msg.get("km")),
+        parse_date(msg.get("next_date")),
+        _opt_number(msg.get("next_km")),
+        msg["note"],
+    )
+    if ok:
+        connection.send_result(msg["id"])
+    else:
+        connection.send_error(msg["id"], "not_found", "Vehicle or item not found")
+
+
+# ---------------------------- Einrichtung ----------------------------
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Karte ausliefern, WebSocket-Befehle und Dienste registrieren (einmalig)."""
+    card_file = Path(__file__).parent / "frontend" / "garage-card.js"
+    await hass.http.async_register_static_paths(
+        [
+            StaticPathConfig(CARD_URL, str(card_file), False),
+            StaticPathConfig(TEXTS_URL, str(card_file.parent / "translations"), False),
+        ]
+    )
+    # Die Karte wird automatisch in jedes Dashboard geladen; der Datei-Hash sorgt für frische Updates.
+    digest = await hass.async_add_executor_job(_file_hash, card_file)
+    add_extra_js_url(hass, f"{CARD_URL}?v={FRONTEND_VERSION}-{digest}")
+
+    for command in (ws_subscribe, ws_save_vehicle, ws_delete_vehicle, ws_set_odometer, ws_complete):
+        websocket_api.async_register_command(hass, command)
+
+    def find(call: ServiceCall) -> dict:
+        vehicle = _manager(hass).find_vehicle(call.data["vehicle"])
+        if vehicle is None:
+            raise ServiceValidationError(f"Fahrzeug „{call.data['vehicle']}“ nicht gefunden (Name, Kennzeichen oder ID).")
+        return vehicle
+
+    async def handle_set_odometer(call: ServiceCall) -> None:
+        await _manager(hass).async_set_odometer(find(call)["id"], call.data["km"])
+
+    async def handle_complete(call: ServiceCall) -> None:
+        vehicle = find(call)
+        item = call.data["item"].strip()
+        wanted = item.casefold()
+        aliases = {"tüv": "tuv", "tuv": "tuv", "service": "service", "reifen": "tires", "tires": "tires",
+                   "versicherung": "ins_change", "insurance": "ins_change", "ins_change": "ins_change"}
+        item_id = aliases.get(wanted)
+        if item_id is None:
+            item_id = next(
+                (c["id"] for c in vehicle["custom"] if wanted in (c["id"].casefold(), c["name"].casefold())), None
+            )
+        if item_id is None:
+            raise ServiceValidationError(f"Fälligkeit „{item}“ nicht gefunden.")
+        ok = await _manager(hass).async_complete(
+            vehicle["id"],
+            item_id,
+            call.data.get("date"),
+            call.data.get("km"),
+            call.data.get("next_date"),
+            call.data.get("next_km"),
+            call.data.get("note", ""),
+        )
+        if not ok:
+            raise ServiceValidationError("Konnte nicht als erledigt markiert werden.")
+
+    hass.services.async_register(
+        DOMAIN,
+        "set_odometer",
+        handle_set_odometer,
+        schema=vol.Schema(
+            {
+                vol.Required("vehicle"): cv.string,
+                vol.Required("km"): vol.All(vol.Coerce(float), vol.Range(min=0, max=10_000_000)),
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "complete_item",
+        handle_complete,
+        schema=vol.Schema(
+            {
+                vol.Required("vehicle"): cv.string,
+                vol.Required("item"): cv.string,
+                vol.Optional("date"): cv.date,
+                vol.Optional("km"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+                vol.Optional("next_date"): cv.date,
+                vol.Optional("next_km"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+                vol.Optional("note", default=""): vol.All(cv.string, vol.Length(max=200)),
+            }
+        ),
+    )
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    mgr = GarageManager(hass, entry)
+    await mgr.async_load()
+    hass.data[DOMAIN] = mgr
+
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    mgr.retrack()
+    entry.async_on_unload(mgr.async_stop)
+    entry.async_on_unload(entry.add_update_listener(_async_reload))
+    entry.async_on_unload(async_track_time_interval(hass, mgr.async_maintenance, timedelta(minutes=15)))
+    await mgr.async_maintenance()  # übernimmt auch die aktuellen Werte der Kilometer-Helfer
+    return True
+
+
+async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        mgr: GarageManager | None = hass.data.pop(DOMAIN, None)
+        if mgr:
+            await mgr.async_flush()
+    return unloaded

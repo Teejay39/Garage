@@ -1,0 +1,610 @@
+"""Garage: Fahrzeuge, Kilometerstand, Fälligkeiten, Erinnerungen."""
+from __future__ import annotations
+
+import copy
+import logging
+from datetime import date, datetime
+from typing import Any
+from uuid import uuid4
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    CONF_LANGUAGE,
+    CONF_LEAD_DAYS,
+    CONF_LEAD_KM,
+    CONF_NOTIFY,
+    CONF_OVERDUE_REPEAT,
+    CONF_REMINDER_TIME,
+    CONF_SUMMER_FROM,
+    CONF_WINTER_FROM,
+    DEFAULT_CANCEL_MD,
+    DEFAULT_LANGUAGE,
+    DEFAULT_LEAD_DAYS,
+    DEFAULT_LEAD_KM,
+    DEFAULT_OVERDUE_REPEAT,
+    DEFAULT_REMINDER_TIME,
+    DEFAULT_SUMMER_FROM,
+    DEFAULT_WINTER_FROM,
+    DOMAIN,
+    EVENT_REMINDER,
+    FRONTEND_VERSION,
+    SIGNAL_UPDATED,
+    STORAGE_VERSION,
+    TIRE_LEAD_DAYS,
+)
+from .i18n import build_notification, item_label, resolve_language
+from .logic import (
+    add_months,
+    avg_km_per_day,
+    evaluate,
+    insurance_change_due,
+    insurance_mileage,
+    log_km,
+    parse_date,
+    parse_md,
+    roll_insurance_year,
+    tires_due,
+    valid_md,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+MAX_VEHICLES = 20
+MAX_CUSTOM = 20
+HISTORY_MAX = 500
+SEVERITY = {"overdue": 0, "soon": 1, "ok": 2, "unset": 3}
+
+
+# ---------------------------- Datenmodell ----------------------------
+def _num(value: Any, low: int = 0, high: int = 10_000_000) -> int | None:
+    try:
+        number = int(round(float(value)))
+    except (TypeError, ValueError):
+        return None
+    return number if low <= number <= high else None
+
+
+def _day(value: Any) -> str | None:
+    parsed = parse_date(value)
+    return parsed.isoformat() if parsed else None
+
+
+def _bool(value: Any, default: bool) -> bool:
+    return default if value is None else bool(value)
+
+
+def _custom_item(raw: dict[str, Any]) -> dict[str, Any] | None:
+    name = str(raw.get("name") or "").strip()[:60]
+    if not name:
+        return None
+    return {
+        "id": str(raw.get("id") or f"c{uuid4().hex[:6]}"),
+        "name": name,
+        "due_date": _day(raw.get("due_date")),
+        "due_km": _num(raw.get("due_km")),
+        "interval_months": _num(raw.get("interval_months"), 1, 240),
+        "interval_km": _num(raw.get("interval_km"), 1, 1_000_000),
+    }
+
+
+def new_vehicle() -> dict[str, Any]:
+    return {
+        "id": "",
+        "name": "",
+        "plate": "",
+        "persons": [],
+        "odometer_entity": "",
+        "odometer": None,
+        "est_year_km": None,
+        "odo_log": [],
+        "tuv": {"enabled": True, "due_date": None, "interval_months": 24},
+        "service": {
+            "enabled": True, "due_date": None, "due_km": None,
+            "interval_months": 12, "interval_km": 15000,
+        },
+        "tires": {"enabled": False, "current": "summer"},
+        "insurance": {
+            "enabled": False, "limit_km": None, "start_date": None, "start_km": None,
+            "cancel_md": DEFAULT_CANCEL_MD, "track_change": True, "change_ack": None,
+        },
+        "custom": [],
+        "notified": {},
+    }
+
+
+def normalize(raw: dict[str, Any], existing: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Eingabe (Karte, Speicher, Dienst) zu einem sauberen Fahrzeug machen."""
+    base = copy.deepcopy(existing) if existing else new_vehicle()
+    vehicle = new_vehicle()
+    vehicle["id"] = str(base.get("id") or raw.get("id") or uuid4().hex[:8])
+
+    def pick(key: str, default: Any = None) -> Any:
+        return raw[key] if key in raw else base.get(key, default)
+
+    def section(key: str) -> dict[str, Any]:
+        merged = dict(base.get(key) or {})
+        merged.update(raw.get(key) or {})
+        return merged
+
+    vehicle["name"] = str(pick("name", "")).strip()[:60]
+    vehicle["plate"] = str(pick("plate", "") or "").strip()[:20]
+    vehicle["persons"] = list(dict.fromkeys(str(p) for p in (pick("persons", []) or []) if isinstance(p, str)))
+    vehicle["odometer_entity"] = str(pick("odometer_entity", "") or "").strip()
+    vehicle["odometer"] = _num(pick("odometer"))
+    vehicle["est_year_km"] = _num(pick("est_year_km"), 1, 1_000_000)
+    vehicle["odo_log"] = [
+        {"d": str(e["d"])[:10], "km": int(e["km"])}
+        for e in (base.get("odo_log") or [])
+        if isinstance(e, dict) and parse_date(e.get("d")) and e.get("km") is not None
+    ]
+    vehicle["notified"] = dict(base.get("notified") or {})
+
+    tuv = section("tuv")
+    vehicle["tuv"] = {
+        "enabled": _bool(tuv.get("enabled"), True),
+        "due_date": _day(tuv.get("due_date")),
+        "interval_months": _num(tuv.get("interval_months"), 1, 120) or 24,
+    }
+    svc = section("service")
+    vehicle["service"] = {
+        "enabled": _bool(svc.get("enabled"), True),
+        "due_date": _day(svc.get("due_date")),
+        "due_km": _num(svc.get("due_km")),
+        "interval_months": _num(svc.get("interval_months"), 1, 120),
+        "interval_km": _num(svc.get("interval_km"), 1, 1_000_000),
+    }
+    tires = section("tires")
+    vehicle["tires"] = {
+        "enabled": _bool(tires.get("enabled"), False),
+        "current": tires.get("current") if tires.get("current") in ("winter", "summer") else "summer",
+    }
+    ins = section("insurance")
+    vehicle["insurance"] = {
+        "enabled": _bool(ins.get("enabled"), False),
+        "limit_km": _num(ins.get("limit_km"), 1, 1_000_000),
+        "start_date": _day(ins.get("start_date")),
+        "start_km": _num(ins.get("start_km")),
+        "cancel_md": str(ins["cancel_md"]).strip() if valid_md(ins.get("cancel_md")) else DEFAULT_CANCEL_MD,
+        "track_change": _bool(ins.get("track_change"), True),
+        "change_ack": _day(ins.get("change_ack")),
+    }
+    customs = raw.get("custom") if "custom" in raw else base.get("custom", [])
+    vehicle["custom"] = [c for c in (_custom_item(x) for x in (customs or [])[:MAX_CUSTOM] if isinstance(x, dict)) if c]
+    return vehicle
+
+
+# ---------------------------- Manager ----------------------------
+class GarageManager:
+    """Hält alle Fahrzeuge und kümmert sich um Kilometerstand, Prognose und Erinnerungen."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self.entry = entry
+        self._store: Store = Store(hass, STORAGE_VERSION, DOMAIN)
+        self.vehicles: dict[str, dict[str, Any]] = {}
+        self.history: list[dict[str, Any]] = []
+        self._unsub_entities = None
+        self._structure: tuple | None = None
+
+    # ---------- Einstellungen ----------
+    def _opt(self, key: str, default: Any) -> Any:
+        return self.entry.options.get(key, default)
+
+    @property
+    def language(self) -> str:
+        return resolve_language(self.hass, self._opt(CONF_LANGUAGE, DEFAULT_LANGUAGE))
+
+    @property
+    def lead_days(self) -> int:
+        return int(self._opt(CONF_LEAD_DAYS, DEFAULT_LEAD_DAYS))
+
+    @property
+    def lead_km(self) -> int:
+        return int(self._opt(CONF_LEAD_KM, DEFAULT_LEAD_KM))
+
+    @property
+    def overdue_repeat(self) -> int:
+        return int(self._opt(CONF_OVERDUE_REPEAT, DEFAULT_OVERDUE_REPEAT))
+
+    @property
+    def reminder_time(self):
+        raw = self._opt(CONF_REMINDER_TIME, DEFAULT_REMINDER_TIME)
+        return dt_util.parse_time(raw) or dt_util.parse_time(DEFAULT_REMINDER_TIME)
+
+    @property
+    def winter_md(self) -> tuple[int, int]:
+        return parse_md(self._opt(CONF_WINTER_FROM, DEFAULT_WINTER_FROM), DEFAULT_WINTER_FROM)
+
+    @property
+    def summer_md(self) -> tuple[int, int]:
+        return parse_md(self._opt(CONF_SUMMER_FROM, DEFAULT_SUMMER_FROM), DEFAULT_SUMMER_FROM)
+
+    def person_name(self, person_id: str) -> str:
+        state = self.hass.states.get(person_id)
+        return state.name if state else person_id
+
+    # ---------- Laden / Speichern ----------
+    async def async_load(self) -> None:
+        data = await self._store.async_load() or {}
+        self.vehicles = {}
+        for raw in data.get("vehicles", []):
+            if isinstance(raw, dict):
+                vehicle = normalize(raw, raw)
+                vehicle["notified"] = dict(raw.get("notified") or {})
+                if vehicle["name"]:
+                    self.vehicles[vehicle["id"]] = vehicle
+        self.history = [h for h in data.get("history", []) if isinstance(h, dict)][-HISTORY_MAX:]
+        self._structure = self._structure_sig()
+
+    def _data_to_save(self) -> dict[str, Any]:
+        return {"vehicles": list(self.vehicles.values()), "history": self.history}
+
+    @callback
+    def _changed(self) -> None:
+        self._store.async_delay_save(self._data_to_save, 1)
+        async_dispatcher_send(self.hass, SIGNAL_UPDATED)
+        signature = self._structure_sig()
+        if signature != self._structure:  # neue/umbenannte Fahrzeuge brauchen neue Entitäten
+            self._structure = signature
+            self.hass.config_entries.async_schedule_reload(self.entry.entry_id)
+
+    async def async_flush(self) -> None:
+        await self._store.async_save(self._data_to_save())
+
+    def _structure_sig(self) -> tuple:
+        return tuple(
+            sorted(
+                (v["id"], v["name"], v["plate"], bool(v["insurance"]["enabled"] and v["insurance"]["limit_km"]))
+                for v in self.vehicles.values()
+            )
+        )
+
+    # ---------- Kilometerstand ----------
+    @staticmethod
+    def entity_writable(vehicle: dict[str, Any]) -> bool:
+        entity = vehicle["odometer_entity"]
+        return not entity or entity.startswith("input_number.")
+
+    def _apply_odometer(self, vehicle: dict[str, Any], km: float, today: date | None = None) -> bool:
+        km = round(km)
+        if km < 0 or vehicle["odometer"] == km:
+            return False
+        vehicle["odometer"] = km
+        log_km(vehicle["odo_log"], today or dt_util.now().date(), km)
+        return True
+
+    async def async_set_odometer(self, vehicle_id: str, km: float) -> bool:
+        vehicle = self.vehicles.get(vehicle_id)
+        if vehicle is None or km is None or km < 0:
+            return False
+        if self._apply_odometer(vehicle, km):
+            self._changed()
+        entity = vehicle["odometer_entity"]
+        if entity.startswith("input_number."):
+            try:
+                await self.hass.services.async_call(
+                    "input_number", "set_value", {"entity_id": entity, "value": round(km)}, blocking=True
+                )
+            except Exception:  # noqa: BLE001
+                _LOGGER.warning("Kilometerstand konnte nicht in %s geschrieben werden", entity, exc_info=True)
+        return True
+
+    @callback
+    def _on_entity_change(self, event: Event) -> None:
+        new_state = event.data.get("new_state")
+        if new_state is None:
+            return
+        try:
+            km = float(new_state.state)
+        except (TypeError, ValueError):
+            return
+        changed = False
+        for vehicle in self.vehicles.values():
+            if vehicle["odometer_entity"] == event.data["entity_id"]:
+                changed |= self._apply_odometer(vehicle, km)
+        if changed:
+            self._changed()
+
+    @callback
+    def retrack(self) -> None:
+        """Auf die Kilometer-Helfer der Fahrzeuge hören (z. B. input_number.kilometerstand_…)."""
+        if self._unsub_entities:
+            self._unsub_entities()
+            self._unsub_entities = None
+        entities = sorted({v["odometer_entity"] for v in self.vehicles.values() if v["odometer_entity"]})
+        if entities:
+            self._unsub_entities = async_track_state_change_event(self.hass, entities, self._on_entity_change)
+
+    @callback
+    def sync_entities(self) -> bool:
+        """Aktuelle Werte der Kilometer-Helfer übernehmen (beim Start und nach Änderungen)."""
+        changed = False
+        for vehicle in self.vehicles.values():
+            state = self.hass.states.get(vehicle["odometer_entity"]) if vehicle["odometer_entity"] else None
+            if state is not None:
+                try:
+                    changed |= self._apply_odometer(vehicle, float(state.state))
+                except ValueError:
+                    pass
+        return changed
+
+    @callback
+    def async_stop(self) -> None:
+        if self._unsub_entities:
+            self._unsub_entities()
+            self._unsub_entities = None
+
+    # ---------- Fahrzeuge ----------
+    def find_vehicle(self, value: Any) -> dict[str, Any] | None:
+        """Fahrzeug per ID, Name oder Kennzeichen finden."""
+        text = str(value or "").strip().casefold()
+        if not text:
+            return None
+        for vehicle in self.vehicles.values():
+            if text in (vehicle["id"].casefold(), vehicle["name"].casefold(), vehicle["plate"].casefold()):
+                return vehicle
+        return None
+
+    def save_vehicle(self, data: dict[str, Any], vehicle_id: str | None = None) -> str | None:
+        existing = self.vehicles.get(vehicle_id) if vehicle_id else None
+        if vehicle_id and existing is None:
+            return None
+        if existing is None and len(self.vehicles) >= MAX_VEHICLES:
+            return None
+        vehicle = normalize(data, existing)
+        if not vehicle["name"]:
+            return None
+        if existing is not None:
+            vehicle["id"] = existing["id"]
+            vehicle["odo_log"] = existing["odo_log"]
+            vehicle["notified"] = existing["notified"]
+        km = _num(data.get("odometer")) if "odometer" in data else None
+        vehicle["odometer"] = existing["odometer"] if existing else None
+        self.vehicles[vehicle["id"]] = vehicle
+        if km is not None:
+            self._apply_odometer(vehicle, km)
+        self.sync_entities()
+        self.retrack()
+        self._changed()
+        return vehicle["id"]
+
+    def delete_vehicle(self, vehicle_id: str) -> bool:
+        if self.vehicles.pop(vehicle_id, None) is None:
+            return False
+        registry = dr.async_get(self.hass)
+        device = registry.async_get_device(identifiers={(DOMAIN, f"{self.entry.entry_id}_{vehicle_id}")})
+        if device:
+            registry.async_remove_device(device.id)
+        self.retrack()
+        self._changed()
+        return True
+
+    # ---------- Auswertung ----------
+    def vehicle_items(self, vehicle: dict[str, Any], today: date | None = None) -> list[dict[str, Any]]:
+        today = today or dt_util.now().date()
+        odo = vehicle["odometer"]
+        avg = avg_km_per_day(vehicle["odo_log"], today, vehicle["est_year_km"])
+        warn_days, warn_km = self.lead_days, self.lead_km
+        items: list[dict[str, Any]] = []
+
+        def add(item_id: str, kind: str, result: dict[str, Any], key: str, **extra: Any) -> None:
+            items.append({"id": item_id, "kind": kind, "key": key, **result, **extra})
+
+        tuv = vehicle["tuv"]
+        if tuv["enabled"]:
+            due = parse_date(tuv["due_date"])
+            result = evaluate(due, None, odo, avg, today, warn_days, warn_km, tuv["interval_months"])
+            add("tuv", "tuv", result, f"{tuv['due_date']}", due_date=tuv["due_date"], due_km=None)
+
+        svc = vehicle["service"]
+        if svc["enabled"]:
+            due = parse_date(svc["due_date"])
+            result = evaluate(due, svc["due_km"], odo, avg, today, warn_days, warn_km, svc["interval_months"], svc["interval_km"])
+            add("service", "service", result, f"{svc['due_date']}|{svc['due_km']}", due_date=svc["due_date"], due_km=svc["due_km"])
+
+        tires = vehicle["tires"]
+        if tires["enabled"]:
+            result = tires_due(tires["current"], today, self.winter_md, self.summer_md, min(warn_days, TIRE_LEAD_DAYS))
+            add("tires", "tires", result, f"{result['due_date']}|{result['current']}", due_km=None)
+
+        ins = vehicle["insurance"]
+        if ins["enabled"]:
+            if ins["track_change"]:
+                due = insurance_change_due(ins, today)
+                result = evaluate(due, None, odo, avg, today, warn_days, warn_km)
+                add("ins_change", "ins_change", result, due.isoformat(), due_date=due.isoformat(), due_km=None)
+            mileage = insurance_mileage(ins, odo, avg, today)
+            if mileage is not None:
+                add("ins_km", "ins_km", mileage, f"{mileage.get('start_date')}")
+
+        for custom in vehicle["custom"]:
+            due = parse_date(custom["due_date"])
+            result = evaluate(due, custom["due_km"], odo, avg, today, warn_days, warn_km, custom["interval_months"], custom["interval_km"])
+            add(custom["id"], "custom", result, f"{custom['due_date']}|{custom['due_km']}",
+                name=custom["name"], due_date=custom["due_date"], due_km=custom["due_km"])
+        return items
+
+    def vehicle_view(self, vehicle: dict[str, Any], today: date | None = None) -> dict[str, Any]:
+        today = today or dt_util.now().date()
+        avg = avg_km_per_day(vehicle["odo_log"], today, vehicle["est_year_km"])
+        items = self.vehicle_items(vehicle, today)
+        attention = [i for i in items if i["status"] in ("overdue", "soon")]
+        worst = min((i["status"] for i in items), key=lambda s: SEVERITY[s], default="ok")
+        return {
+            "id": vehicle["id"],
+            "name": vehicle["name"],
+            "plate": vehicle["plate"],
+            "persons": vehicle["persons"],
+            "odometer": vehicle["odometer"],
+            "odometer_entity": vehicle["odometer_entity"],
+            "odometer_writable": self.entity_writable(vehicle),
+            "est_year_km": vehicle["est_year_km"],
+            "avg_km_month": round(avg * 30.44) if avg else None,
+            "items": items,
+            "attention": len(attention),
+            "worst": worst,
+            "config": {
+                k: vehicle[k] for k in ("tuv", "service", "tires", "insurance", "custom")
+            },
+        }
+
+    def snapshot(self) -> dict[str, Any]:
+        today = dt_util.now().date()
+        return {
+            "vehicles": [self.vehicle_view(v, today) for v in self.vehicles.values()],
+            "language": self._opt(CONF_LANGUAGE, DEFAULT_LANGUAGE),
+            "lead_days": self.lead_days,
+            "lead_km": self.lead_km,
+            "winter_from": self._opt(CONF_WINTER_FROM, DEFAULT_WINTER_FROM),
+            "summer_from": self._opt(CONF_SUMMER_FROM, DEFAULT_SUMMER_FROM),
+            "version": FRONTEND_VERSION,
+        }
+
+    def next_due(self, vehicle: dict[str, Any]) -> dict[str, Any] | None:
+        """Wichtigste Fälligkeit: überfällige zuerst, dann die früheste."""
+        items = [i for i in self.vehicle_items(vehicle) if i["status"] != "unset"]
+        if not items:
+            return None
+        return min(items, key=lambda i: (SEVERITY[i["status"]], i.get("eta_days") if i.get("eta_days") is not None else 10**9))
+
+    # ---------- Erledigt ----------
+    async def async_complete(
+        self,
+        vehicle_id: str,
+        item_id: str,
+        done_date: date | None = None,
+        km: float | None = None,
+        next_date: date | None = None,
+        next_km: float | None = None,
+        note: str = "",
+    ) -> bool:
+        vehicle = self.vehicles.get(vehicle_id)
+        if vehicle is None:
+            return False
+        today = dt_util.now().date()
+        done = done_date or today
+        if km is not None and km >= 0:
+            await self.async_set_odometer(vehicle_id, km)
+        base_km = round(km) if km is not None else vehicle["odometer"]
+
+        def renew(cfg: dict[str, Any], set_km: bool) -> None:
+            months, interval_km = cfg.get("interval_months"), cfg.get("interval_km")
+            # Ohne Vorgabe und ohne Intervall entfällt das Kriterium (z. B. Service nur nach Kilometern)
+            if next_date is not None:
+                cfg["due_date"] = next_date.isoformat()
+            else:
+                cfg["due_date"] = add_months(done, months).isoformat() if months else None
+            if set_km:
+                if next_km is not None:
+                    cfg["due_km"] = round(next_km)
+                elif interval_km and base_km is not None:
+                    cfg["due_km"] = base_km + interval_km
+                else:
+                    cfg["due_km"] = None
+
+        name = item_id
+        if item_id == "tuv":
+            renew(vehicle["tuv"], False)
+        elif item_id == "service":
+            renew(vehicle["service"], True)
+        elif item_id == "tires":
+            current = vehicle["tires"]["current"]
+            vehicle["tires"]["current"] = "winter" if current == "summer" else "summer"
+        elif item_id == "ins_change":
+            vehicle["insurance"]["change_ack"] = insurance_change_due(vehicle["insurance"], today).isoformat()
+        else:
+            custom = next((c for c in vehicle["custom"] if c["id"] == item_id), None)
+            if custom is None:
+                return False
+            name = custom["name"]
+            renew(custom, True)
+        vehicle["notified"].pop(item_id, None)
+        self.history.append(
+            {"at": dt_util.now().isoformat(), "vehicle": vehicle["id"], "item": item_id, "name": name,
+             "km": base_km, "date": done.isoformat(), "note": str(note)[:200]}
+        )
+        self.history = self.history[-HISTORY_MAX:]
+        self._changed()
+        return True
+
+    # ---------- Benachrichtigungen ----------
+    async def _async_notify(self, vehicle: dict[str, Any], item: dict[str, Any], kind: str) -> None:
+        lang = self.language
+        title, text = build_notification(lang, vehicle["name"], item, kind)
+        self.hass.bus.async_fire(
+            EVENT_REMINDER,
+            {
+                "vehicle_id": vehicle["id"], "vehicle": vehicle["name"], "item": item["id"],
+                "kind": kind, "title": title, "message": text,
+                "days_left": item.get("days_left"), "km_left": item.get("km_left"),
+            },
+        )
+        targets: dict[str, str] = self._opt(CONF_NOTIFY, {})
+        for person_id in vehicle["persons"]:
+            service = (targets.get(person_id) or "").removeprefix("notify.")
+            if not service:
+                continue
+            data: dict[str, Any] = {"tag": f"{DOMAIN}_{vehicle['id']}_{item['id']}"}
+            if service.startswith("mobile_app_"):
+                data.update(
+                    {
+                        "group": DOMAIN,
+                        "channel": "Garage",
+                        "color": "#E5233B" if kind == "overdue" else "#BA7517",
+                        "notification_icon": "mdi:car-wrench",
+                        "push": {"thread-id": DOMAIN},
+                    }
+                )
+            try:
+                await self.hass.services.async_call(
+                    "notify", service, {"title": title, "message": text, "data": data}, blocking=True
+                )
+            except Exception:  # noqa: BLE001
+                _LOGGER.exception("Benachrichtigung an %s (%s) fehlgeschlagen", person_id, service)
+
+    async def async_maintenance(self, _now: datetime | None = None) -> None:
+        now = dt_util.now()
+        today = now.date()
+        changed = self.sync_entities()
+        ready = now.time() >= self.reminder_time
+
+        for vehicle in list(self.vehicles.values()):
+            if roll_insurance_year(vehicle["insurance"], vehicle["odo_log"], vehicle["odometer"], today):
+                changed = True
+            for item in self.vehicle_items(vehicle, today):
+                state: dict[str, Any] = vehicle["notified"].get(item["id"], {})
+                status = item["status"]
+                if status in ("ok", "unset"):
+                    if state:  # Zyklus abgeschlossen: beim nächsten Mal wieder erinnern
+                        vehicle["notified"].pop(item["id"], None)
+                        changed = True
+                    continue
+                if not ready:
+                    continue
+                if status == "soon" and state.get("soon") != item["key"]:
+                    await self._async_notify(vehicle, item, "soon")
+                    state["soon"] = item["key"]
+                    vehicle["notified"][item["id"]] = state
+                    changed = True
+                elif status == "overdue":
+                    last = parse_date(state.get("overdue"))
+                    repeat = self.overdue_repeat
+                    if last is None or (repeat > 0 and (today - last).days >= repeat):
+                        await self._async_notify(vehicle, item, "overdue")
+                        state["overdue"] = today.isoformat()
+                        vehicle["notified"][item["id"]] = state
+                        changed = True
+        if changed:
+            self._changed()
+        else:
+            async_dispatcher_send(self.hass, SIGNAL_UPDATED)  # Tage/Prognosen in offenen Karten auffrischen
+
+    def item_title(self, item: dict[str, Any]) -> str:
+        return item_label(self.language, item)

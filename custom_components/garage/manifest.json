@@ -1,0 +1,21 @@
+{
+  "domain": "garage",
+  "name": "Garage",
+  "codeowners": [
+    "@Teejay39"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "person",
+    "websocket_api"
+  ],
+  "documentation": "https://github.com/Teejay39/Garage",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/Teejay39/Garage/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

@@ -1,0 +1,269 @@
+"""Reine Rechenlogik der Garage (ohne Home Assistant, damit sie sich einfach testen lässt)."""
+from __future__ import annotations
+
+import calendar
+import math
+from datetime import date, timedelta
+from typing import Any
+
+from .const import DEFAULT_CANCEL_MD, INSURANCE_WARN_RATIO
+
+DEFAULT_DATE_HORIZON_DAYS = 365  # Balkenlänge, wenn kein Intervall bekannt ist
+DEFAULT_KM_HORIZON = 15000
+MIN_SPAN_DAYS = 30  # so viele Tage Verlauf braucht die Prognose
+
+
+# ---------------------------- Datum ----------------------------
+def parse_date(value: Any) -> date | None:
+    if not value:
+        return None
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+
+
+def add_months(day: date, months: int) -> date:
+    index = day.month - 1 + months
+    year, month = day.year + index // 12, index % 12 + 1
+    return date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
+
+
+def valid_md(value: Any) -> bool:
+    """Ist das ein gültiger Tag im Format MM-TT (z. B. 11-30)?"""
+    try:
+        month, day = str(value).strip().split("-")
+        date(2000, int(month), int(day))
+        return len(month) <= 2 and len(day) <= 2
+    except (ValueError, TypeError):
+        return False
+
+
+def parse_md(value: Any, default: str) -> tuple[int, int]:
+    text = value if valid_md(value) else default
+    month, day = str(text).strip().split("-")
+    return int(month), int(day)
+
+
+def md_date(year: int, md: tuple[int, int]) -> date:
+    month, day = md
+    return date(year, month, min(day, calendar.monthrange(year, month)[1]))
+
+
+def next_md(md: tuple[int, int], today: date) -> date:
+    """Nächstes Auftreten des Tages (heute zählt mit)."""
+    candidate = md_date(today.year, md)
+    return candidate if candidate >= today else md_date(today.year + 1, md)
+
+
+def prev_md(md: tuple[int, int], today: date) -> date:
+    """Letztes Auftreten des Tages (heute zählt mit)."""
+    candidate = md_date(today.year, md)
+    return candidate if candidate <= today else md_date(today.year - 1, md)
+
+
+# ---------------------------- Kilometer ----------------------------
+def log_km(log: list[dict[str, Any]], today: date, km: float) -> None:
+    """Kilometerstand im Verlauf festhalten (ein Eintrag pro Tag, der letzte gewinnt)."""
+    entry = {"d": today.isoformat(), "km": round(km)}
+    if log and log[-1].get("d") == entry["d"]:
+        log[-1] = entry
+    else:
+        log.append(entry)
+    cutoff = (today - timedelta(days=800)).isoformat()
+    log[:] = [e for e in log if str(e.get("d", "")) >= cutoff]
+
+
+def km_at(log: list[dict[str, Any]], day: date, fallback: float | None) -> float | None:
+    """Kilometerstand an einem Tag: letzter Eintrag am oder vor dem Tag, sonst der Rückfallwert."""
+    best = None
+    for entry in log:
+        d = parse_date(entry.get("d"))
+        if d and d <= day and entry.get("km") is not None and (best is None or d >= best[0]):
+            best = (d, float(entry["km"]))
+    return best[1] if best else fallback
+
+
+def avg_km_per_day(
+    log: list[dict[str, Any]], today: date, est_year_km: float | None = None
+) -> float | None:
+    """Durchschnitt der letzten 12 Monate; ohne genug Verlauf die eigene Schätzung pro Jahr."""
+    points = []
+    for entry in log:
+        d = parse_date(entry.get("d"))
+        if d and entry.get("km") is not None and d <= today and (today - d).days <= 365:
+            points.append((d, float(entry["km"])))
+    points.sort()
+    if len(points) >= 2:
+        span = (points[-1][0] - points[0][0]).days
+        gained = points[-1][1] - points[0][1]
+        if span >= MIN_SPAN_DAYS and gained >= 0:
+            return gained / span
+    if est_year_km and est_year_km > 0:
+        return float(est_year_km) / 365
+    return None
+
+
+# ---------------------------- Fälligkeiten ----------------------------
+def _clamp(value: float) -> float:
+    return max(0.0, min(1.0, value))
+
+
+def evaluate(
+    due_date: date | None,
+    due_km: float | None,
+    odometer: float | None,
+    avg_per_day: float | None,
+    today: date,
+    warn_days: int,
+    warn_km: int,
+    interval_months: int | None = None,
+    interval_km: int | None = None,
+) -> dict[str, Any]:
+    """Status einer Fälligkeit nach Datum und/oder Kilometern."""
+    days_left = (due_date - today).days if due_date else None
+    km_left = round(due_km - odometer) if due_km is not None and odometer is not None else None
+    forecast_days = None
+    if km_left is not None and km_left > 0 and avg_per_day and avg_per_day > 0:
+        forecast_days = math.ceil(km_left / avg_per_day)
+
+    if days_left is None and km_left is None:
+        return {
+            "status": "unset", "days_left": None, "km_left": None, "forecast_days": None,
+            "eta_days": None, "basis": None, "fraction": 1.0,
+        }
+
+    # Was tritt zuerst ein?
+    candidates = []
+    if days_left is not None:
+        candidates.append((days_left, "date"))
+    if km_left is not None:
+        candidates.append((km_left if km_left <= 0 else (forecast_days if forecast_days is not None else 10**9), "km"))
+    eta, basis = min(candidates, key=lambda c: c[0])
+    eta_days = eta if eta < 10**9 else None
+
+    overdue = (days_left is not None and days_left < 0) or (km_left is not None and km_left <= 0)
+    soon = (
+        (days_left is not None and days_left <= warn_days)
+        or (km_left is not None and km_left <= warn_km)
+        or (forecast_days is not None and forecast_days <= warn_days)
+    )
+    status = "overdue" if overdue else "soon" if soon else "ok"
+
+    fractions = []
+    if days_left is not None:
+        horizon = interval_months * 30.44 if interval_months else DEFAULT_DATE_HORIZON_DAYS
+        fractions.append(days_left / horizon)
+    if km_left is not None:
+        fractions.append(km_left / (interval_km or DEFAULT_KM_HORIZON))
+    return {
+        "status": status,
+        "days_left": days_left,
+        "km_left": km_left,
+        "forecast_days": forecast_days,
+        "eta_days": eta_days,
+        "basis": basis,
+        "fraction": round(_clamp(min(fractions)), 3),
+    }
+
+
+# ---------------------------- Reifenwechsel ----------------------------
+def expected_season(today: date, winter_md: tuple[int, int], summer_md: tuple[int, int]) -> str:
+    """Welche Reifen sollten heute drauf sein? (Winter ab winter_md bis summer_md im Frühjahr)"""
+    if today >= md_date(today.year, winter_md) or today < md_date(today.year, summer_md):
+        return "winter"
+    return "summer"
+
+
+def tires_due(
+    current: str,
+    today: date,
+    winter_md: tuple[int, int],
+    summer_md: tuple[int, int],
+    warn_days: int,
+) -> dict[str, Any]:
+    """Wann ist der nächste Wechsel? Stimmt die Saison nicht, ist er schon (über)fällig."""
+    current = current if current in ("winter", "summer") else "summer"
+    expected = expected_season(today, winter_md, summer_md)
+    if current != expected:
+        # Der Wechsel wäre zum Beginn der aktuellen Saison fällig gewesen
+        due = prev_md(winter_md if expected == "winter" else summer_md, today)
+    else:
+        due = next_md(summer_md if expected == "winter" else winter_md, today)
+    result = evaluate(due, None, None, None, today, warn_days, 0)
+    result["fraction"] = round(_clamp(result["days_left"] / 183), 3)
+    result.update({"current": current, "expected": expected, "due_date": due.isoformat(),
+                   "target": "winter" if current == "summer" else "summer"})
+    return result
+
+
+# ---------------------------- Versicherung ----------------------------
+def insurance_change_due(ins: dict[str, Any], today: date) -> date:
+    """Nächster Stichtag zum Wechseln/Kündigen; ein bestätigter Termin zählt nicht mehr."""
+    md = parse_md(ins.get("cancel_md"), DEFAULT_CANCEL_MD)
+    due = next_md(md, today)
+    ack = parse_date(ins.get("change_ack"))
+    if ack and due <= ack:
+        due = next_md(md, ack + timedelta(days=1))
+    return due
+
+
+def insurance_mileage(
+    ins: dict[str, Any], odometer: float | None, avg_per_day: float | None, today: date
+) -> dict[str, Any] | None:
+    """Jahreslaufleistung: bisher gefahren, Rest, Hochrechnung bis zum Ende des Versicherungsjahres."""
+    limit = ins.get("limit_km")
+    if not ins.get("enabled") or not limit:
+        return None
+    start, start_km = parse_date(ins.get("start_date")), ins.get("start_km")
+    if start is None or start_km is None or odometer is None:
+        return {"status": "unset", "limit": limit}
+    end = add_months(start, 12)
+    elapsed = max((today - start).days, 0)
+    used = max(0, round(odometer - start_km))
+    remaining = limit - used
+    days_to_end = (end - today).days
+    pace = used / elapsed if elapsed >= MIN_SPAN_DAYS else avg_per_day
+    projected = round(used + pace * max(days_to_end, 0)) if pace is not None else None
+    exceed_date = None
+    if remaining <= 0:
+        exceed_date = today
+    elif pace and pace > 0 and projected is not None and projected > limit:
+        exceed_date = today + timedelta(days=math.ceil(remaining / pace))
+    if used > limit:
+        status = "overdue"
+    elif (projected is not None and projected > limit) or used >= INSURANCE_WARN_RATIO * limit:
+        status = "soon"
+    else:
+        status = "ok"
+    return {
+        "status": status,
+        "limit": limit,
+        "used": used,
+        "remaining": remaining,
+        "projected": projected,
+        "exceed_date": exceed_date.isoformat() if exceed_date else None,
+        "start_date": start.isoformat(),
+        "end_date": end.isoformat(),
+        "days_to_end": days_to_end,
+        "fraction": round(_clamp(remaining / limit), 3),
+    }
+
+
+def roll_insurance_year(
+    ins: dict[str, Any], log: list[dict[str, Any]], odometer: float | None, today: date
+) -> bool:
+    """Neues Versicherungsjahr: Startdatum und Start-Kilometer automatisch weiterschieben."""
+    start = parse_date(ins.get("start_date"))
+    if not ins.get("enabled") or start is None:
+        return False
+    changed = False
+    while add_months(start, 12) <= today:
+        start = add_months(start, 12)
+        km = km_at(log, start, odometer)
+        ins["start_date"] = start.isoformat()
+        ins["start_km"] = round(km) if km is not None else ins.get("start_km")
+        changed = True
+    return changed

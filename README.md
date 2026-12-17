@@ -1,0 +1,168 @@
+# Garage
+
+![Garage](custom_components/garage/brand/logo.png)
+
+A vehicle card for your Home Assistant dashboard. It keeps track of the **inspection (TÜV)**, the **service**, the
+**winter/summer tire change** and the **insurance** (annual mileage limit and the date to switch insurer), tells you
+what is due soon, and sends a push notification before it is.
+The card and the notifications are available in **English and German**, and more languages can be added with a single file.
+
+## Features
+
+- **Inspection (TÜV / MOT):** due date and interval (24 months by default). Tick it off and the next date is set for you
+- **Service:** due by date, by odometer or both (for example every 12 months or 15,000 km, whichever comes first)
+- **Custom items** such as an oil change, brake fluid or a vignette, with their own date and/or kilometres
+- **Tires:** only what you asked for, the change between winter and summer tires. The card knows the season from the date
+  (winter tires from 15 Oct, summer tires from 15 Apr, both configurable) and warns when the wrong set is mounted
+- **Insurance:**
+  - the **annual mileage limit** with a progress bar, a warning at 90 % and a message when you will exceed it
+    (the policy year rolls over by itself)
+  - the **switch date** (default 30 Nov): a reminder to compare insurers, until you tick it off for the year
+- **Forecast:** from the odometer history (or an estimated yearly mileage) the card knows how many days are left until a
+  kilometre-based item is due, so "service in 1,000 km" becomes "soon" at the right time
+- **Odometer from a helper:** point a vehicle at an `input_number` or a distance sensor and Garage follows it.
+  Or type the reading into the card, or call a service from an automation
+- **Several vehicles**, each with its own people to notify
+- **Reminders** to the people of a vehicle: when something becomes due soon, when it is overdue and every 7 days after that (configurable)
+- **Mini display:** a second, tiny read-only card ("1 due soon") for a header or next to other tiles
+- **Sensors** for the odometer, the next due date, the number of open items and the insurance kilometres left, plus a
+  **problem** sensor per vehicle for automations
+- **Visual card editor**, no YAML needed
+- Vehicles are stored inside Home Assistant and survive restarts
+
+## Installation
+
+### HACS (custom repository)
+
+1. HACS → three dots (top right) → **Custom repositories**
+2. Add `https://github.com/Teejay39/Garage` with category **Integration**
+3. Install **Garage** and restart Home Assistant
+
+### Manual
+
+1. Copy `custom_components/garage` to `/config/custom_components/garage`
+2. Restart Home Assistant
+
+## Setup
+
+1. **Settings → Devices & services → Add integration → Garage**
+2. Edit your dashboard → **Add card → Garage**
+3. In the card press **Add vehicle** and fill in what is relevant. Everything is optional, an item that is switched off or has no date is simply not shown.
+
+The card loads itself, no dashboard resource needs to be added.
+
+## Card options
+
+```yaml
+type: custom:garage-card
+title: Garage      # leave empty for no heading
+vehicle: Passat    # only this vehicle (name, plate or ID); empty = all
+show_add: true     # show the "Add vehicle" button
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `title` | empty | Heading of the card |
+| `vehicle` | all | Show only this vehicle (name, plate or ID) |
+| `show_add` | `true` | Show the button to add a vehicle |
+| `language` | `auto` | `auto`, `de` or `en`. Overrides the setting of the integration |
+
+## Mini display
+
+`custom:garage-badge` is a tiny read-only card that shows whether anything is due soon or overdue.
+Add it with **Add card**, search for `mini` or `Garage`, or by hand:
+
+```yaml
+type: custom:garage-badge
+vehicle: Passat          # empty = all vehicles
+show_next: true          # also show what is due next
+icon: mdi:car-wrench
+tap_action:
+  action: navigate
+  navigation_path: /lovelace/garage
+```
+
+## What happens when
+
+| Item | Becomes "soon" | Is "overdue" |
+| --- | --- | --- |
+| Inspection, service, custom item | 30 days or 1,000 km before the due date (configurable), or earlier if the forecast says you will reach it | The date has passed or the odometer is above the due kilometres |
+| Tires | 14 days before the change date | The tires mounted do not match the season |
+| Insurance mileage | Forecast reaches the limit, or 90 % used | Limit exceeded |
+| Insurance switch | 30 days before the switch date | Date passed and not ticked off this year |
+
+Ticking an item off (**Done**) sets the next due date from the interval, so you only enter the first date.
+If an item has no interval, the date or kilometre field you did not fill in stays empty.
+
+### The forecast
+
+Garage works out your average kilometres per day from the odometer history. That needs about **30 days** of readings
+(use a helper that follows the odometer, or enter the reading now and then). Until then, enter **Estimated kilometres per year**
+for the vehicle and the forecast uses that.
+
+## Settings
+
+**Settings → Devices & services → Garage → Configure** (two steps)
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Language | Automatic | Card and notifications: automatic (same as Home Assistant), Deutsch or English |
+| Warn … days before due | 30 | Lead time for items with a date |
+| Warn … km before due | 1000 | Lead distance for items with kilometres |
+| Time of the reminders | 09:00 | Time of day the reminders are sent |
+| Overdue: repeat every … days | 7 | `0` = only once |
+| Winter tires from | `10-15` | Day the winter tires are due (`MM-DD`) |
+| Summer tires from | `04-15` | Day the summer tires are due (`MM-DD`) |
+| Notification service per person | none | Second step: pick the person's phone from the list |
+
+You choose the people to notify for each vehicle in the card. Notifications go to the phones you set in the second step.
+
+## Entities
+
+For every vehicle Garage creates a device with:
+
+| Entity | Meaning |
+| --- | --- |
+| `sensor.<vehicle>_odometer` | Current odometer in km |
+| `sensor.<vehicle>_next_due` | Days until the next item is due (negative = overdue) |
+| `sensor.<vehicle>_items_due_or_overdue` | Number of items that are soon or overdue |
+| `sensor.<vehicle>_insurance_km_remaining` | Kilometres left in the policy year (only with insurance and a limit) |
+| `binary_sensor.<vehicle>_needs_attention` | On when anything is soon or overdue |
+
+The exact IDs depend on your language and the vehicle name, check **Settings → Devices & services → Garage**.
+
+## Services
+
+| Service | What it does |
+| --- | --- |
+| `garage.set_odometer` | Records the odometer of a vehicle (`vehicle`: name, plate or ID; `km`) |
+| `garage.complete_item` | Marks an item as done: `item` is `TÜV`, `Service`, `Tires`, `Insurance` or the name of a custom item. Optional `date`, `km`, `next_date`, `next_km`, `note` |
+
+Example, from an automation that runs when you fill up and enter the odometer in the app:
+
+```yaml
+action: garage.set_odometer
+data:
+  vehicle: Passat
+  km: "{{ states('input_number.passat_km') | int }}"
+```
+
+## Events and notifications
+
+Every reminder fires the event `garage_reminder` with `vehicle`, `item`, `kind` (`soon` or `overdue`) and the texts,
+so you can also use it in automations (smart speaker, light, ...). Reminders sent to a phone with the Companion app
+are grouped under "Garage".
+
+## Roadmap
+
+- Cost and history per vehicle, with a list of past services
+- Logging fuel stops and consumption
+- Link to Task Board: create a task when an item becomes due
+
+## Contributing
+
+See [CONTRIBUTING](CONTRIBUTING.md). Translations, ideas and bug reports are welcome.
+
+## License
+
+[MIT](LICENSE)
