@@ -12,6 +12,7 @@ CONF_SUMMER_FROM = "summer_from"
 CONF_NOTIFY = "notify_targets"
 CONF_TIRE_MAX_AGE = "tire_max_age_years"
 CONF_SORT_DUE = "sort_by_due"
+CONF_SHOW_FUEL = "show_fuel"
 
 DEFAULT_LANGUAGE = "auto"
 DEFAULT_LEAD_DAYS = 30
@@ -20,6 +21,7 @@ DEFAULT_REMINDER_TIME = "09:00:00"
 DEFAULT_OVERDUE_REPEAT = 7
 DEFAULT_WINTER_FROM = "10-15"  # ab hier gelten Winterreifen (Monat-Tag)
 DEFAULT_SUMMER_FROM = "04-15"  # ab hier gelten Sommerreifen
+DEFAULT_SHOW_FUEL = True  # Karte: Tankbuch zeigen; aus = Tankbuch überall ausgeblendet
 DEFAULT_SORT_DUE = True  # Karte: Nächstes zuerst; aus = feste Reihenfolge
 DEFAULT_TIRE_MAX_AGE = 6  # Jahre; Reifenhersteller empfehlen, ab etwa 6 Jahren zu prüfen und spätestens nach 10 zu tauschen
 

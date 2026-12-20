@@ -23,6 +23,7 @@ from .const import (
     CONF_OVERDUE_REPEAT,
     CONF_REMINDER_TIME,
     CONF_SUMMER_FROM,
+    CONF_SHOW_FUEL,
     CONF_SORT_DUE,
     CONF_TIRE_MAX_AGE,
     CONF_WINTER_FROM,
@@ -33,6 +34,7 @@ from .const import (
     DEFAULT_OVERDUE_REPEAT,
     DEFAULT_REMINDER_TIME,
     DEFAULT_SUMMER_FROM,
+    DEFAULT_SHOW_FUEL,
     DEFAULT_SORT_DUE,
     DEFAULT_TIRE_MAX_AGE,
     DEFAULT_WINTER_FROM,
@@ -289,6 +291,7 @@ class GarageManager:
             "overdue_repeat_days": self.overdue_repeat,
             "tire_max_age_years": self.tire_max_age,
             "sort_by_due": bool(self._opt(CONF_SORT_DUE, DEFAULT_SORT_DUE)),
+            "show_fuel": bool(self._opt(CONF_SHOW_FUEL, DEFAULT_SHOW_FUEL)),
             "winter_from": f"{self.winter_md[0]:02d}-{self.winter_md[1]:02d}",
             "summer_from": f"{self.summer_md[0]:02d}-{self.summer_md[1]:02d}",
             "notify": dict(self._opt(CONF_NOTIFY, {})),
@@ -322,6 +325,11 @@ class GarageManager:
             if not isinstance(data["sort_by_due"], bool):
                 return "invalid_sort_by_due"
             options[CONF_SORT_DUE] = data["sort_by_due"]
+
+        if "show_fuel" in data:
+            if not isinstance(data["show_fuel"], bool):
+                return "invalid_show_fuel"
+            options[CONF_SHOW_FUEL] = data["show_fuel"]
 
         if "reminder_time" in data:
             parsed = dt_util.parse_time(str(data["reminder_time"]))

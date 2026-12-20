@@ -337,6 +337,11 @@ async def test_settings_via_websocket(hass, hass_ws_client):
     assert entry.options["sort_by_due"] is False and mgr.snapshot()["settings"]["sort_by_due"] is False
     assert (await send(5, {"sort_by_due": "nein"}))["success"] is False
     assert entry.options["sort_by_due"] is False
+    assert mgr.settings_view()["show_fuel"] is True
+    assert (await send(60, {"show_fuel": False}))["success"]
+    assert mgr.snapshot()["settings"]["show_fuel"] is False
+    assert (await send(61, {"show_fuel": "nein"}))["success"] is False
+    assert (await send(62, {"show_fuel": True}))["success"]
     assert (await send(6, {"sort_by_due": True}))["success"]
 
     # Handy entfernen

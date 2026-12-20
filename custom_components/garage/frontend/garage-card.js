@@ -508,7 +508,7 @@ class GarageCard extends GarageBase {
         h("div", { class: "ghead" }, h("ha-icon", { icon: "mdi:tire" }), h("span", { text: this._t("group_tires") })),
         ...rows(tires)));
     }
-    if (v.fuel?.enabled) nodes.push(this._fuelBlock(v));
+    if (v.fuel?.enabled && this._data?.settings?.show_fuel !== false) nodes.push(this._fuelBlock(v));
     if (this._flash === v.id) nodes.push(h("p", { class: "err", role: "alert", text: this._t("save_failed") }));
     return h("section", { class: "veh" }, nodes);
   }
@@ -833,6 +833,10 @@ class GarageCard extends GarageBase {
         h("input", { type: "checkbox", checked: draft.sort_by_due !== false, onchange: (e) => { draft.sort_by_due = e.target.checked; } }),
         this._t("set_sort")),
       h("p", { class: "hint", text: this._t("set_sort_hint") }),
+      h("label", { class: "chk" },
+        h("input", { type: "checkbox", checked: draft.show_fuel !== false, onchange: (e) => { draft.show_fuel = e.target.checked; } }),
+        this._t("set_fuel")),
+      h("p", { class: "hint", text: this._t("set_fuel_hint") }),
       h("details", { open: true }, h("summary", { text: this._t("sec_reminders" ) }),
         h("label", { class: "fld" }, h("span", { text: this._t("set_time") }),
           h("input", { type: "time", value: draft.reminder_time || "09:00", onchange: (e) => { if (e.target.value) draft.reminder_time = e.target.value; } })),
@@ -997,7 +1001,7 @@ class GarageCard extends GarageBase {
         check(draft.insurance, "track_change", this._t("f_ins_track"))),
       section(this._t("sec_tire_sets"), setsBox),
       section(this._t("sec_custom"), customBox),
-      section(this._t("sec_fuel"), check(draft.fuel, "enabled", this._t("f_fuel_enabled")), h("p", { class: "hint", text: this._t("f_fuel_hint") })),
+      this._data?.settings?.show_fuel === false ? null : section(this._t("sec_fuel"), check(draft.fuel, "enabled", this._t("f_fuel_enabled")), h("p", { class: "hint", text: this._t("f_fuel_hint") })),
       error,
       h("div", { class: "actions", style: "display:flex;flex-wrap:wrap;gap:8px;margin-top:8px" },
         h("button", { type: "button", class: "btn primary", text: this._t("save"), onclick: save }),

@@ -178,5 +178,7 @@
   "fuel_delete_confirm": "Tankstopp vom {date} löschen?",
   "sec_fuel": "Tankbuch",
   "f_fuel_enabled": "Tankbuch anzeigen",
-  "f_fuel_hint": "Tankstopps mit Litern und Preis eintragen. Daraus berechnet Garage den Durchschnittsverbrauch und die Kosten pro 100 km."
+  "f_fuel_hint": "Tankstopps mit Litern und Preis eintragen. Daraus berechnet Garage den Durchschnittsverbrauch und die Kosten pro 100 km.",
+  "set_fuel": "Tankbuch anzeigen",
+  "set_fuel_hint": "Aus: Das Tankbuch ist auf der Karte und im Fahrzeug-Editor ausgeblendet. Die Einträge bleiben erhalten."
 }
