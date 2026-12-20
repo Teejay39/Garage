@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- **New:** **History** per vehicle. The card has a History button next to each vehicle: everything that was ticked off, newest first, with date, odometer, cost and note. Entries can be corrected or deleted, and **Entry** adds things that are not a due item (a repair, a battery, a car wash).
+- **New:** **Costs.** "Done" (and "New tires") now asks for an optional cost and a note. The history shows the costs for this year, the last 12 months and in total, and the vehicle line shows this year's costs. The currency comes from the Home Assistant settings.
+- **New:** Sensor **Costs this year** per vehicle (device class monetary), with the total and the last 12 months as attributes.
+- **New:** `garage.complete_item` accepts `cost`. New WebSocket commands `garage/history`, `garage/add_history`, `garage/update_history` and `garage/delete_history`.
+- **Changed:** The history keeps the newest 200 entries **per vehicle** (it used to be 500 for all vehicles together). Deleting a vehicle now deletes its history too; leftover history of vehicles deleted earlier is removed on the next start.
+
 ## 0.4.1
 
 - **Fixed:** The "Made in" year list of a tire set started at the current year, so older tires could only be set through the DOT number. It now reaches 20 years back and stops at the current year, newest first.

@@ -309,3 +309,44 @@ def roll_insurance_year(
         ins["start_pending"] = True  # die Karte fragt nach dem tatsächlichen Kilometerstand
         changed = True
     return changed
+
+
+# ---------------------------- Kosten ----------------------------
+def parse_cost(value: Any, high: float = 1_000_000) -> float | None:
+    """Betrag auf Cent runden; leer, ungültig oder außerhalb von 0 … high ergibt None."""
+    if value is None or value == "":
+        return None
+    try:
+        amount = round(float(str(value).replace(",", ".")), 2)
+    except (TypeError, ValueError):
+        return None
+    if math.isnan(amount) or not 0 <= amount <= high:
+        return None
+    return amount
+
+
+def cost_summary(entries: list[dict[str, Any]], today: date) -> dict[str, Any]:
+    """Summen der Kosten: gesamt, im laufenden Jahr und in den letzten 12 Monaten."""
+    since = add_months(today, -12)
+    total = year = last_12m = 0.0
+    with_cost = 0
+    for entry in entries:
+        cost = entry.get("cost")
+        if cost is None:
+            continue
+        with_cost += 1
+        total += cost
+        day = parse_date(entry.get("date"))
+        if day is None or day > today:
+            continue
+        if day.year == today.year:
+            year += cost
+        if day > since:
+            last_12m += cost
+    return {
+        "total": round(total, 2),
+        "year": round(year, 2),
+        "last_12m": round(last_12m, 2),
+        "count": len(entries),
+        "with_cost": with_cost,
+    }

@@ -1,7 +1,7 @@
 /* Garage – Dashboard-Karte für Home Assistant (ohne externe Abhängigkeiten) */
 
 /* Muss zu FRONTEND_VERSION in const.py passen: damit erkennt die Karte, dass der Browser eine alte Version geladen hat */
-const CARD_VERSION = "0.4.1";
+const CARD_VERSION = "0.5.0";
 
 /* ===================== Texte =====================
    Die Texte liegen in translations/<sprache>.json (de.json, en.json, ...). */
@@ -214,6 +214,17 @@ const STYLE = `
   .badge .txt { min-width: 0; }
   .badge .t1 { display: block; font-size: 0.95rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .badge .t2 { display: block; font-size: 0.8rem; color: var(--secondary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
+  .stat { padding: 8px 10px; border-radius: 8px; background: var(--secondary-background-color); }
+  .stat .k { display: block; font-size: 0.72rem; color: var(--secondary-text-color); }
+  .stat .n { display: block; margin-top: 2px; font-size: 0.95rem; font-weight: 500; color: var(--primary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hist { display: block; width: 100%; margin: 0; padding: 8px 0; border: 0; border-top: 1px solid var(--divider-color); background: none; font: inherit; text-align: left; color: inherit; }
+  button.hist { cursor: pointer; }
+  button.hist:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; border-radius: 6px; }
+  .hist .val { color: var(--primary-text-color); white-space: nowrap; }
+  .hhead { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
+  .hhead .sp { flex: 1; }
+  .hhead .ghead { margin: 0; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 `;
 
@@ -234,6 +245,19 @@ class GarageBase extends HTMLElement {
   }
   _fmtNum(n) { return Math.round(n).toLocaleString(this._locale()); }
   _km(n) { return `${this._fmtNum(n)} km`; }
+  _costLabel(currency) {
+    const cur = currency || this._data?.currency;
+    let sym = cur || "";
+    try { sym = (0).toLocaleString(this._locale(), { style: "currency", currency: cur }).replace(/[\d\s.,\u00a0]/g, "") || cur; } catch (e) { /* keine Währung */ }
+    return sym ? this._t("cost_label", { currency: sym }) : this._t("cost");
+  }
+  _money(n, currency) {
+    const cur = currency || this._data?.currency;
+    try {
+      if (cur) return Number(n).toLocaleString(this._locale(), { style: "currency", currency: cur });
+    } catch (e) { /* unbekannte Währung */ }
+    return `${Number(n).toLocaleString(this._locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${cur ? ` ${cur}` : ""}`;
+  }
 
   _ensureTexts() {
     const lang = this._lang();
@@ -369,7 +393,8 @@ class GarageCard extends GarageBase {
     this._cfg = { ...CARD_DEFAULTS };
     this._data = null;
     this._langSetting = "auto";
-    this._ui = { km: null, open: null, form: null, edit: null, settings: false };
+    this._ui = { km: null, open: null, form: null, edit: null, settings: false, history: null, hform: null };
+    this._hist = null;
     this._sig = "";
     this._flash = "";
   }
@@ -412,11 +437,12 @@ class GarageCard extends GarageBase {
     this._ensureTexts();
     const sig = JSON.stringify(data) + this._lang();
     if (sig === this._sig) return;
+    this._histStale = true;  // Kosten oder Einträge könnten sich geändert haben
     if (this._busy()) { this._pending = true; return; }
     this._render();
   }
 
-  _busy() { return Boolean(this._ui.km || this._ui.form || this._ui.edit || this._ui.settings); }
+  _busy() { return Boolean(this._ui.km || this._ui.form || this._ui.edit || this._ui.settings || this._ui.hform); }
   _setUi(patch) {
     this._ui = { ...this._ui, ...patch };
     if (!this._busy() && this._pending) this._pending = false;
@@ -434,7 +460,7 @@ class GarageCard extends GarageBase {
       h("span", { class: "sp" }),
       ...(this._ui.settings || this._ro ? [] : [h("button", {
         type: "button", class: "icon-btn", title: this._t("settings"), "aria-label": this._t("settings"),
-        onclick: () => this._setUi({ settings: true, edit: null, km: null, form: null }),
+        onclick: () => this._setUi({ settings: true, edit: null, km: null, form: null, history: null, hform: null }),
       }, h("ha-icon", { icon: "mdi:cog" }))]),
     );
     this._renderUpdate();
@@ -471,17 +497,28 @@ class GarageCard extends GarageBase {
     const meta = [];
     meta.push(h("span", { text: v.odometer != null ? this._km(v.odometer) : this._t("no_odometer") }));
     if (v.avg_km_month) meta.push(h("span", { text: this._t("per_month", { km: this._fmtNum(v.avg_km_month) }) }));
+    if (v.costs?.year) meta.push(h("span", { text: this._t("costs_year_short", { amount: this._money(v.costs.year) }) }));
     meta.push(h("span", { class: "sp" }));
+    const histOpen = this._ui.history === v.id;
+    meta.push(h("button", {
+      type: "button", class: "icon-btn", "aria-pressed": String(histOpen),
+      onclick: () => this._setUi({ history: histOpen ? null : v.id, hform: null, km: null, form: null, open: null }),
+    }, h("ha-icon", { icon: "mdi:history" }), this._t("history")));
     if (v.odometer_writable && !this._ro) {
       meta.push(h("button", { type: "button", class: "icon-btn", onclick: () => this._setUi({ km: v.id, form: null, open: null }) }, h("ha-icon", { icon: "mdi:counter" }), this._t("enter_km")));
     }
-    if (!this._ro) meta.push(h("button", { type: "button", class: "icon-btn", "aria-label": this._t("edit"), onclick: () => this._setUi({ edit: v.id, km: null, form: null }) }, h("ha-icon", { icon: "mdi:pencil" }), this._t("edit")));
+    if (!this._ro) meta.push(h("button", { type: "button", class: "icon-btn", "aria-label": this._t("edit"), onclick: () => this._setUi({ edit: v.id, km: null, form: null, history: null, hform: null }) }, h("ha-icon", { icon: "mdi:pencil" }), this._t("edit")));
 
     const nodes = [
       h("div", { class: "vtop" }, h("span", { class: "vname", text: v.name }), v.plate ? h("span", { class: "plate", text: v.plate }) : null),
       h("div", { class: "meta" }, meta),
     ];
     if (this._ui.km === v.id) nodes.push(this._kmForm(v));
+    if (this._ui.history === v.id) {
+      nodes.push(this._historyBlock(v));
+      if (this._flash === v.id) nodes.push(h("p", { class: "err", role: "alert", text: this._t("save_failed") }));
+      return h("section", { class: "veh" }, nodes);
+    }
     const isTire = (i) => i.kind === "tires" || i.kind === "tire_age";
     const items = this._sorted(v.items);
     if (!items.length) nodes.push(h("p", { class: "empty", text: this._t(this._ro ? "no_items_ro" : "no_items") }));
@@ -584,10 +621,11 @@ class GarageCard extends GarageBase {
     let made = "";
     const picker = monthPicker("", (m) => { made = m; }, this._lang(), { month: this._t("set_month"), year: this._t("set_year") });
     const error = h("p", { class: "err", role: "alert", hidden: true });
+    const extra = this._costNoteFields();
     const save = async () => {
       if (!made) { error.textContent = this._t("tire_made_required"); error.hidden = false; return; }
       try {
-        await this._call({ type: "garage/complete", vehicle_id: v.id, item_id: item.id, next_date: made });
+        await this._call({ type: "garage/complete", vehicle_id: v.id, item_id: item.id, next_date: made, ...extra.collect() });
         this._flash = "";
         this._setUi({ form: null, open: null });
       } catch (e) { error.textContent = this._t("save_failed"); error.hidden = false; }
@@ -595,6 +633,7 @@ class GarageCard extends GarageBase {
     return h("div", { class: "panel" },
       h("p", { text: this._t("tire_new_help", { name: item.name }) }),
       h("div", { class: "fld" }, h("span", { text: this._t("tire_made_new") }), picker),
+      extra.row,
       error,
       h("div", { class: "actions" },
         h("button", { type: "button", class: "btn primary", text: this._t("save"), onclick: save }),
@@ -631,6 +670,7 @@ class GarageCard extends GarageBase {
     const field = (label, el) => h("label", { class: "fld" }, h("span", { text: label }), el);
     const nodes = [];
     const msg = { type: "garage/complete", vehicle_id: v.id, item_id: item.id };
+    const extra = this._costNoteFields();
     let collect = () => {};
     if (item.kind === "tires") {
       nodes.push(h("p", { text: this._t("confirm_tires", { season: this._seasonName(item.target) }) }));
@@ -649,14 +689,134 @@ class GarageCard extends GarageBase {
         next_km: nextKm.value !== "" ? Number(nextKm.value) : undefined,
       });
     }
+    nodes.push(extra.row);
     const save = async () => {
-      try { await this._call({ ...msg, ...collect() }); this._flash = ""; } catch (e) { this._flash = v.id; }
+      try { await this._call({ ...msg, ...collect(), ...extra.collect() }); this._flash = ""; } catch (e) { this._flash = v.id; }
       this._setUi({ form: null, open: null });
     };
     return h("div", { class: "panel" }, nodes,
       h("div", { class: "actions" },
         h("button", { type: "button", class: "btn primary", text: this._t("done"), onclick: save }),
         h("button", { type: "button", class: "btn", text: this._t("cancel"), onclick: () => this._setUi({ form: null }) })));
+  }
+
+  /* Kosten und Notiz für "Erledigt" (landen in der Historie) */
+  _costNoteFields() {
+    const cost = h("input", { type: "number", min: "0", step: "0.01", inputMode: "decimal" });
+    const note = h("input", { type: "text", maxLength: 200 });
+    const field = (label, el) => h("label", { class: "fld" }, h("span", { text: label }), el);
+    return {
+      row: h("div", { class: "two" }, field(this._costLabel(), cost), field(this._t("note"), note)),
+      collect: () => ({
+        ...(cost.value !== "" && Number(cost.value) >= 0 ? { cost: Number(cost.value) } : {}),
+        ...(note.value.trim() ? { note: note.value.trim() } : {}),
+      }),
+    };
+  }
+
+  /* ---------- Historie und Kosten ---------- */
+  async _loadHistory(vid) {
+    this._histStale = false;
+    this._histLoading = vid;
+    try {
+      const data = await this._call({ type: "garage/history", vehicle_id: vid });
+      this._hist = { vid, data };
+    } catch (e) {
+      this._hist = { vid, data: null, error: true };
+    }
+    this._histLoading = null;
+    if (this._ui.history === vid && !this._ui.hform) this._render();
+  }
+
+  _histLabel(entry) {
+    if (["tuv", "service", "tires", "ins_change"].includes(entry.item)) return this._t(`kind_${entry.item}`);
+    if (entry.item === "ins_start") return this._t("hist_ins_start");
+    if (entry.item.startsWith("tireage_")) return this._t("hist_new_tires", { name: entry.name });
+    return entry.name;
+  }
+
+  _historyBlock(v) {
+    const cached = this._hist?.vid === v.id ? this._hist : null;
+    if ((!cached || this._histStale) && this._histLoading !== v.id) this._loadHistory(v.id);
+    const nodes = [];
+    const head = [h("div", { class: "ghead" }, h("ha-icon", { icon: "mdi:history" }), h("span", { text: this._t("history") })), h("span", { class: "sp" })];
+    if (!this._ro && this._ui.hform !== "new") {
+      head.push(h("button", { type: "button", class: "icon-btn", onclick: () => this._setUi({ hform: "new" }) }, h("ha-icon", { icon: "mdi:plus" }), this._t("hist_add")));
+    }
+    head.push(h("button", { type: "button", class: "icon-btn", "aria-label": this._t("close"), onclick: () => this._setUi({ history: null, hform: null }) }, h("ha-icon", { icon: "mdi:close" })));
+    nodes.push(h("div", { class: "hhead" }, head));
+    if (!cached) {
+      nodes.push(h("p", { class: "empty", text: this._t("loading") }));
+      return h("div", {}, nodes);
+    }
+    if (cached.error || !cached.data) {
+      nodes.push(h("p", { class: "err", role: "alert", text: this._t("hist_failed") }));
+      return h("div", {}, nodes);
+    }
+    const { entries, costs, currency } = cached.data;
+    const stat = (key, amount) => h("div", { class: "stat" }, h("span", { class: "k", text: this._t(key) }), h("span", { class: "n", text: this._money(amount, currency) }));
+    nodes.push(h("div", { class: "stats" }, stat("costs_year", costs.year), stat("costs_12m", costs.last_12m), stat("costs_total", costs.total)));
+    if (this._ui.hform === "new") nodes.push(this._historyForm(v, null, currency));
+    if (!entries.length) nodes.push(h("p", { class: "empty", text: this._t("hist_empty") }));
+    for (const entry of entries) {
+      if (this._ui.hform === entry.id) { nodes.push(this._historyForm(v, entry, currency)); continue; }
+      const sub = [this._fmtDate(entry.date), entry.km != null ? this._km(entry.km) : null, entry.note || null].filter(Boolean).join(" · ");
+      const kids = [
+        h("span", { class: "line" }, h("span", { class: "lbl", text: this._histLabel(entry) }), h("span", { class: "val", text: entry.cost != null ? this._money(entry.cost, currency) : "" })),
+        h("span", { class: "sub", text: sub }),
+      ];
+      nodes.push(this._ro
+        ? h("div", { class: "hist" }, kids)
+        : h("button", { type: "button", class: "hist", "aria-label": `${this._histLabel(entry)}, ${this._t("edit")}`, onclick: () => this._setUi({ hform: entry.id }) }, kids));
+    }
+    return h("div", {}, nodes);
+  }
+
+  _historyForm(v, entry, currency) {
+    const isNew = !entry;
+    const manual = isNew || entry.item === "manual";
+    const field = (label, el) => h("label", { class: "fld" }, h("span", { text: label }), el);
+    const name = h("input", { type: "text", maxLength: 60, value: entry?.name ?? "", placeholder: this._t("hist_name_hint") });
+    const date = h("input", { type: "date", value: entry?.date ?? todayStr() });
+    const km = h("input", { type: "number", min: "0", step: "1", inputMode: "numeric", value: entry ? (entry.km ?? "") : (v.odometer ?? "") });
+    const cost = h("input", { type: "number", min: "0", step: "0.01", inputMode: "decimal", value: entry?.cost ?? "" });
+    const note = h("input", { type: "text", maxLength: 200, value: entry?.note ?? "" });
+    const error = h("p", { class: "err", role: "alert", hidden: true });
+    const fail = (key) => { error.textContent = this._t(key); error.hidden = false; };
+    const save = async () => {
+      if (manual && !name.value.trim()) { name.focus(); return fail("name_required"); }
+      if (!date.value) { date.focus(); return; }
+      const data = {
+        date: date.value,
+        km: km.value !== "" ? Number(km.value) : null,
+        cost: cost.value !== "" ? Number(cost.value) : null,
+        note: note.value.trim(),
+        ...(manual ? { name: name.value.trim() } : {}),
+      };
+      try {
+        await this._call(isNew ? { type: "garage/add_history", vehicle_id: v.id, ...data } : { type: "garage/update_history", entry_id: entry.id, ...data });
+        this._histStale = true;
+        this._setUi({ hform: null });
+      } catch (e) { fail("save_failed"); }
+    };
+    const remove = async () => {
+      if (!window.confirm(this._t("hist_delete_confirm", { name: this._histLabel(entry) }))) return;
+      try {
+        await this._call({ type: "garage/delete_history", entry_id: entry.id });
+        this._histStale = true;
+        this._setUi({ hform: null });
+      } catch (e) { fail("save_failed"); }
+    };
+    if (manual) setTimeout(() => name.focus(), 0);
+    return h("div", { class: "panel" },
+      manual ? field(this._t("f_name"), name) : h("p", { text: this._histLabel(entry) }),
+      h("div", { class: "two" }, field(this._t("hist_date"), date), field(this._t("f_odometer"), km)),
+      h("div", { class: "two" }, field(this._costLabel(currency), cost), field(this._t("note"), note)),
+      error,
+      h("div", { class: "actions" },
+        h("button", { type: "button", class: "btn primary", text: this._t("save"), onclick: save }),
+        h("button", { type: "button", class: "btn", text: this._t("cancel"), onclick: () => this._setUi({ hform: null }) }),
+        isNew ? null : h("button", { type: "button", class: "btn danger", text: this._t("delete"), onclick: remove })));
   }
 
   /* ---------- Fahrzeug anlegen / bearbeiten ---------- */

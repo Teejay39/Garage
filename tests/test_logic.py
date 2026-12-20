@@ -205,3 +205,27 @@ def test_tire_age_and_dot():
     assert L.dot_to_month("0124") == date(2024, 1, 31)
     assert L.dot_to_month("5324") == date(2024, 12, 31)
     assert L.dot_to_month("5424") is None and L.dot_to_month("00 1") is None and L.dot_to_month("abcd") is None
+
+
+# ---------- Kosten ----------
+@pytest.mark.parametrize("value,expected", [
+    ("249,90", 249.9), (12.345, 12.35), (0, 0.0), ("", None), (None, None), ("abc", None), (-1, None), (2_000_000, None), ("nan", None),
+])
+def test_parse_cost(value, expected):
+    assert L.parse_cost(value) == expected
+
+
+def test_cost_summary():
+    entries = [
+        {"date": "2026-12-01", "cost": 100.0},
+        {"date": "2026-01-01", "cost": 50.5},
+        {"date": "2026-01-17", "cost": 10.0},
+        {"date": "2025-12-17", "cost": 20.0},   # genau 12 Monate her: nicht mehr in den letzten 12 Monaten
+        {"date": "2025-12-18", "cost": 5.0},
+        {"date": "2024-05-01", "cost": 1000.0},
+        {"date": "2026-11-01", "cost": None},   # ohne Kosten
+        {"date": "2027-03-01", "cost": 7.0},    # in der Zukunft: nur gesamt
+    ]
+    result = L.cost_summary(entries, TODAY)
+    assert result == {"total": 1192.5, "year": 160.5, "last_12m": 165.5, "count": 8, "with_cost": 7}
+    assert L.cost_summary([], TODAY) == {"total": 0, "year": 0, "last_12m": 0, "count": 0, "with_cost": 0}
