@@ -331,8 +331,16 @@ async def test_settings_via_websocket(hass, hass_ws_client):
         assert result["success"] is False, bad
     assert entry.options["winter_from"] == "11-01" and entry.options["lead_days"] == 45
 
+    # Sortierung der Karte: standardmäßig "Nächstes zuerst", abschaltbar
+    assert mgr.settings_view()["sort_by_due"] is True
+    assert (await send(4, {"sort_by_due": False}))["success"]
+    assert entry.options["sort_by_due"] is False and mgr.snapshot()["settings"]["sort_by_due"] is False
+    assert (await send(5, {"sort_by_due": "nein"}))["success"] is False
+    assert entry.options["sort_by_due"] is False
+    assert (await send(6, {"sort_by_due": True}))["success"]
+
     # Handy entfernen
-    assert (await send(3, {"notify": {"person.alex": ""}}))["success"]
+    assert (await send(7, {"notify": {"person.alex": ""}}))["success"]
     assert entry.options[CONF_NOTIFY] == {}
 
 

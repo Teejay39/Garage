@@ -146,5 +146,8 @@
   "add_tire_set": "Reifensatz hinzufügen",
   "set_tire_age": "Reifen: Höchstalter in Jahren",
   "set_tire_age_hint": "Hersteller raten, Reifen ab etwa 6 Jahren prüfen zu lassen und nach spätestens 10 Jahren zu tauschen.",
-  "badge_next": "Nächstes: {item}"
+  "badge_next": "Nächstes: {item}",
+  "group_tires": "Reifen",
+  "set_sort": "Nächste Fälligkeit zuerst anzeigen",
+  "set_sort_hint": "Aus: feste Reihenfolge (TÜV, Service, Versicherung, eigene Einträge). Die Reifen stehen immer unten."
 }

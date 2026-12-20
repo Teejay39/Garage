@@ -1,7 +1,7 @@
 /* Garage – Dashboard-Karte für Home Assistant (ohne externe Abhängigkeiten) */
 
 /* Muss zu FRONTEND_VERSION in const.py passen: damit erkennt die Karte, dass der Browser eine alte Version geladen hat */
-const CARD_VERSION = "0.3.4";
+const CARD_VERSION = "0.3.5";
 
 /* ===================== Texte =====================
    Die Texte liegen in translations/<sprache>.json (de.json, en.json, ...). */
@@ -118,6 +118,7 @@ const dotToMonth = (code) => {
   return `${2000 + Number(t.slice(2))}-${pad2(Math.min(12, Math.max(1, Math.ceil((week * 12) / 52.18))))}`;
 };
 const SEVERITY = { overdue: 0, soon: 1, ok: 2, unset: 3 };
+const FIXED_ORDER = { ins_start: 0, tuv: 1, service: 2, ins_km: 3, ins_change: 4, custom: 5, tires: 6, tire_age: 7 };
 const CARD_DEFAULTS = { title: "", vehicle: "", show_add: true };
 const BADGE_DEFAULTS = { vehicle: "", icon: "mdi:car-wrench", show_next: true };
 
@@ -146,6 +147,9 @@ const STYLE = `
   .icon-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--secondary-text-color); font: inherit; font-size: 0.8rem; cursor: pointer; }
   .icon-btn:hover, .icon-btn:focus-visible { background: var(--secondary-background-color); color: var(--primary-text-color); }
   .icon-btn ha-icon { --mdc-icon-size: 18px; }
+  .group { margin: 14px 0 4px; padding: 10px 12px 2px; border-radius: 12px; background: color-mix(in srgb, var(--primary-text-color) 5%, transparent); }
+  .ghead { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 0.75rem; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--secondary-text-color); }
+  .ghead ha-icon { --mdc-icon-size: 16px; }
   .item { display: block; width: 100%; margin: 0 0 10px; padding: 0; border: 0; background: none; font: inherit; text-align: left; color: inherit; cursor: pointer; }
   .item:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; border-radius: 6px; }
   .line { display: flex; justify-content: space-between; gap: 12px; font-size: 0.9rem; margin-bottom: 4px; }
@@ -335,6 +339,10 @@ class GarageBase extends HTMLElement {
   }
 
   _sorted(items) {
+    if (this._data?.settings?.sort_by_due === false) {
+      // feste Reihenfolge: Sortierung ist stabil, eigene Einträge bleiben in ihrer Reihenfolge
+      return [...items].sort((a, b) => (FIXED_ORDER[a.kind] ?? 9) - (FIXED_ORDER[b.kind] ?? 9));
+    }
     return [...items].sort((a, b) => (SEVERITY[a.status] - SEVERITY[b.status]) || ((a.eta_days ?? 1e9) - (b.eta_days ?? 1e9)));
   }
 }
@@ -454,11 +462,20 @@ class GarageCard extends GarageBase {
       h("div", { class: "meta" }, meta),
     ];
     if (this._ui.km === v.id) nodes.push(this._kmForm(v));
+    const isTire = (i) => i.kind === "tires" || i.kind === "tire_age";
     const items = this._sorted(v.items);
     if (!items.length) nodes.push(h("p", { class: "empty", text: this._t("no_items") }));
-    for (const item of items) {
-      nodes.push(this._itemRow(v, item));
-      if (this._ui.open === `${v.id}:${item.id}`) nodes.push(this._itemPanel(v, item));
+    const rows = (list) => list.flatMap((item) => [
+      this._itemRow(v, item),
+      ...(this._ui.open === `${v.id}:${item.id}` ? [this._itemPanel(v, item)] : []),
+    ]);
+    // TÜV, Service, Versicherung usw. oben, die Reifen als eigener, hinterlegter Abschnitt darunter
+    nodes.push(...rows(items.filter((i) => !isTire(i))));
+    const tires = items.filter(isTire);
+    if (tires.length) {
+      nodes.push(h("div", { class: "group" },
+        h("div", { class: "ghead" }, h("ha-icon", { icon: "mdi:tire" }), h("span", { text: this._t("group_tires") })),
+        ...rows(tires)));
     }
     if (this._flash === v.id) nodes.push(h("p", { class: "err", role: "alert", text: this._t("save_failed") }));
     return h("section", { class: "veh" }, nodes);
@@ -685,6 +702,10 @@ class GarageCard extends GarageBase {
       h("div", { class: "vname", text: this._t("settings") }),
       h("div", { class: "meta" }),
       h("label", { class: "fld" }, h("span", { text: this._t("set_language") }), language),
+      h("label", { class: "chk" },
+        h("input", { type: "checkbox", checked: draft.sort_by_due !== false, onchange: (e) => { draft.sort_by_due = e.target.checked; } }),
+        this._t("set_sort")),
+      h("p", { class: "hint", text: this._t("set_sort_hint") }),
       h("details", { open: true }, h("summary", { text: this._t("sec_reminders" ) }),
         h("label", { class: "fld" }, h("span", { text: this._t("set_time") }),
           h("input", { type: "time", value: draft.reminder_time || "09:00", onchange: (e) => { if (e.target.value) draft.reminder_time = e.target.value; } })),

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.5
+
+- **New:** Setting **Show what is due next first** in the cog menu. On (default): the most urgent item of each vehicle is at the top. Off: fixed order (inspection, service, insurance, custom items), with the tires always at the bottom.
+- **Changed:** Better order in the card. Inspection, service, insurance and custom items come first. The tire change and the tire sets are in their own tinted section "Tires" below them.
+
 ## 0.3.4
 
 - **Changed:** All bars now **fill up** as the due date or kilometre count comes closer (they used to shrink). Full means due, and red means overdue.

@@ -125,6 +125,7 @@ Press the **cog** at the top of the card. Everything is set there and applies at
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Language | Automatic | Card and notifications: automatic (same as Home Assistant), Deutsch or English |
+| Show what is due next first | On | Within each vehicle the most urgent item is at the top. Off: fixed order (inspection, service, insurance, custom items). The tires always have their own section at the bottom |
 | Time of the reminders | 09:00 | Time of day the reminders are sent |
 | Warn … days before | 30 | Lead time for items with a date |
 | Warn … km before | 1000 | Lead distance for items with kilometres |

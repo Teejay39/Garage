@@ -146,5 +146,8 @@
   "add_tire_set": "Add tire set",
   "set_tire_age": "Tires: maximum age in years",
   "set_tire_age_hint": "Manufacturers advise having tires checked from about 6 years and replacing them after 10 years at the latest.",
-  "badge_next": "Next: {item}"
+  "badge_next": "Next: {item}",
+  "group_tires": "Tires",
+  "set_sort": "Show what is due next first",
+  "set_sort_hint": "Off: fixed order (inspection, service, insurance, custom items). Tires always stay at the bottom."
 }
