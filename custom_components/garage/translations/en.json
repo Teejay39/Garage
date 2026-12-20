@@ -24,6 +24,9 @@
       "insurance_remaining": {
         "name": "Insurance: km remaining"
       },
+      "costs_year": {
+        "name": "Costs this year"
+      },
       "fuel_consumption": {
         "name": "Average consumption"
       },
@@ -79,6 +82,10 @@
         "next_km": {
           "name": "Next due odometer",
           "description": "Otherwise calculated from the interval."
+        },
+        "cost": {
+          "name": "Cost",
+          "description": "Optional, stored in the history (currency from the Home Assistant settings)."
         },
         "note": {
           "name": "Note",

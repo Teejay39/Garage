@@ -337,16 +337,16 @@ async def test_settings_via_websocket(hass, hass_ws_client):
     assert entry.options["sort_by_due"] is False and mgr.snapshot()["settings"]["sort_by_due"] is False
     assert (await send(5, {"sort_by_due": "nein"}))["success"] is False
     assert entry.options["sort_by_due"] is False
-    assert mgr.settings_view()["show_fuel"] is True
-    assert (await send(60, {"show_fuel": False}))["success"]
-    assert mgr.snapshot()["settings"]["show_fuel"] is False
-    assert (await send(61, {"show_fuel": "nein"}))["success"] is False
-    assert (await send(62, {"show_fuel": True}))["success"]
     assert (await send(6, {"sort_by_due": True}))["success"]
 
     # Handy entfernen
     assert (await send(7, {"notify": {"person.alex": ""}}))["success"]
     assert entry.options[CONF_NOTIFY] == {}
+    assert mgr.settings_view()["show_fuel"] is True
+    assert (await send(100, {"show_fuel": False}))["success"]
+    assert mgr.snapshot()["settings"]["show_fuel"] is False
+    assert (await send(101, {"show_fuel": "nein"}))["success"] is False
+    assert (await send(102, {"show_fuel": True}))["success"]
 
 
 async def test_settings_change_applies_without_reload(hass, freezer):
@@ -644,3 +644,107 @@ async def test_fuel_log_rejects_bad_input_and_stays_off_by_default(hass, hass_ws
         await hass.services.async_call(DOMAIN, "add_fuel", {"vehicle": "Passat", "km": 10, "liters": 0}, blocking=True)
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(DOMAIN, "add_fuel", {"vehicle": "Nope", "km": 10, "liters": 5}, blocking=True)
+async def recv_result(client, msg_id):
+    while True:  # zwischendurch kommen Ereignisse eines Abos
+        message = await client.receive_json()
+        if message["type"] == "result" and message["id"] == msg_id:
+            return message
+
+
+async def test_history_and_costs_via_websocket(hass, hass_ws_client):
+    entry = await setup_entry(hass)
+    client = await hass_ws_client(hass)
+    vid = await add_vehicle(
+        hass, odometer=100000,
+        service={"enabled": True, "due_date": iso(-1), "interval_months": 12, "interval_km": 15000},
+    )
+    await client.send_json({"id": 1, "type": "garage/complete", "vehicle_id": vid, "item_id": "service",
+                            "date": iso(0), "km": 100100, "cost": 249.9, "note": "Inspektion"})
+    assert (await recv_result(client, 1))["success"]
+    await client.send_json({"id": 2, "type": "garage/add_history", "vehicle_id": vid, "name": "Bremsen",
+                            "date": iso(-5), "km": 99900, "cost": "120.50"})
+    result = await recv_result(client, 2)
+    assert result["success"]
+    manual_id = result["result"]["id"]
+    await client.send_json({"id": 3, "type": "garage/add_history", "vehicle_id": vid, "name": " ", "date": iso(0)})
+    assert (await recv_result(client, 3))["success"] is False  # Name fehlt
+    await client.send_json({"id": 4, "type": "garage/add_history", "vehicle_id": "nope", "name": "X", "date": iso(0)})
+    assert (await recv_result(client, 4))["success"] is False
+
+    await client.send_json({"id": 5, "type": "garage/history", "vehicle_id": vid})
+    view = (await recv_result(client, 5))["result"]
+    assert [e["name"] for e in view["entries"]] == ["service", "Bremsen"]  # neueste zuerst
+    service_entry = view["entries"][0]
+    assert service_entry["cost"] == 249.9 and service_entry["note"] == "Inspektion" and service_entry["km"] == 100100
+    assert view["costs"]["total"] == 370.4 and view["currency"] == hass.config.currency
+
+    # Nachträglich korrigieren: Kosten ändern, Kosten leeren, Eintrag löschen
+    await client.send_json({"id": 6, "type": "garage/update_history", "entry_id": service_entry["id"], "cost": 259.9, "note": ""})
+    assert (await recv_result(client, 6))["success"]
+    await client.send_json({"id": 7, "type": "garage/update_history", "entry_id": "nope", "cost": 1})
+    assert (await recv_result(client, 7))["success"] is False
+    mgr = hass.data[DOMAIN]
+    entry_now = next(h for h in mgr.history if h["id"] == service_entry["id"])
+    assert entry_now["cost"] == 259.9 and entry_now["note"] == "" and entry_now["name"] == "service"
+    await hass.async_block_till_done()
+    costs = hass.states.get(entity_id(hass, entry, vid, "costs_year"))
+    assert costs.attributes["unit_of_measurement"] == hass.config.currency
+    assert costs.attributes["total"] == 380.4
+
+    await client.send_json({"id": 8, "type": "garage/delete_history", "entry_id": manual_id})
+    assert (await recv_result(client, 8))["success"]
+    await client.send_json({"id": 9, "type": "garage/delete_history", "entry_id": manual_id})
+    assert (await recv_result(client, 9))["success"] is False
+    await client.send_json({"id": 10, "type": "garage/subscribe"})
+    assert (await recv_result(client, 10))["success"]
+    event = await client.receive_json()
+    assert event["event"]["vehicles"][0]["costs"]["total"] == 259.9
+
+
+async def test_complete_service_call_with_cost(hass):
+    await setup_entry(hass)
+    vid = await add_vehicle(hass, odometer=1000, tuv={"due_date": iso(10)})
+    await hass.services.async_call(DOMAIN, "complete_item", {"vehicle": "Passat", "item": "TÜV", "cost": 139}, blocking=True)
+    mgr = hass.data[DOMAIN]
+    assert mgr.history[-1]["cost"] == 139.0 and mgr.history[-1]["item"] == "tuv"
+    assert mgr.vehicle_view(mgr.vehicles[vid])["costs"]["year"] == 139.0
+    with pytest.raises(Exception):
+        await hass.services.async_call(DOMAIN, "complete_item", {"vehicle": "Passat", "item": "TÜV", "cost": -5}, blocking=True)
+
+
+async def test_history_is_kept_per_vehicle_and_removed_with_vehicle(hass):
+    from custom_components.garage.manager import HISTORY_PER_VEHICLE
+
+    await setup_entry(hass)
+    mgr = hass.data[DOMAIN]
+    first = await add_vehicle(hass)
+    second = mgr.save_vehicle({"name": "Golf"})
+    await hass.async_block_till_done()
+    mgr.add_history(second, {"name": "Wäsche", "date": iso(-400), "cost": 10})
+    for i in range(HISTORY_PER_VEHICLE + 5):
+        mgr.add_history(first, {"name": f"Fahrt {i}", "date": iso(-i)})
+    assert len(mgr.vehicle_history(first)) == HISTORY_PER_VEHICLE
+    assert len(mgr.vehicle_history(second)) == 1  # das andere Fahrzeug verliert nichts
+    assert mgr.vehicle_history(first)[-1]["name"] == f"Fahrt {HISTORY_PER_VEHICLE - 1}"  # die ältesten fallen weg
+    assert mgr.delete_vehicle(second)
+    assert not mgr.vehicle_history(second)
+
+
+async def test_old_history_entries_get_ids(hass, hass_storage):
+    hass_storage[DOMAIN] = {
+        "version": 1, "key": DOMAIN,
+        "data": {
+            "vehicles": [{"id": "v1", "name": "Passat"}],
+            "history": [
+                {"at": "2026-01-02T10:00:00+01:00", "vehicle": "v1", "item": "tuv", "name": "tuv", "km": 5000, "date": "2026-01-02", "note": ""},
+                {"at": "2026-01-03T10:00:00+01:00", "vehicle": "gone", "item": "tuv", "name": "tuv", "km": 1, "date": "2026-01-03", "note": ""},
+            ],
+        },
+    }
+    await setup_entry(hass)
+    mgr = hass.data[DOMAIN]
+    assert len(mgr.history) == 1  # Historie eines gelöschten Fahrzeugs fällt weg
+    old = mgr.history[0]
+    assert old["id"] and old["cost"] is None and old["km"] == 5000
+    assert mgr.update_history(old["id"], {"cost": "89,00"})
+    assert mgr.history[0]["cost"] == 89.0

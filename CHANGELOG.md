@@ -5,8 +5,16 @@
 - **New:** **Fuel log** per vehicle, switched on under *Edit → Fuel log*. The card gets a "Fuel log" section with the average and the last consumption, the cost per 100 km, the latest fuel stops and a button **Add fuel stop** (date, odometer, liters, total price, full tank yes/no, note). Tap a stop to change or delete it.
 - **New:** Consumption is worked out from one full tank to the next. Partial fills in between count towards the next full tank, so forgetting a full tank only skews one interval.
 - **New:** Service `garage.add_fuel` and the sensors **Average consumption** (l/100 km) and **Average fuel cost** (per 100 km) for vehicles with the fuel log on.
+- **New:** Setting **Show fuel log** in the cog menu. Off hides the fuel log on all cards and in the vehicle editor (entries are kept).
 - **Changed:** A fuel stop with a higher odometer reading also updates the odometer (and so the forecast). A back-dated stop with a lower reading leaves it alone.
 - **Changed:** English and German texts for all of the above. The read-only view card shows the fuel log too, without the buttons.
+## 0.5.0
+
+- **New:** **History** per vehicle. The card has a History button next to each vehicle: everything that was ticked off, newest first, with date, odometer, cost and note. Entries can be corrected or deleted, and **Entry** adds things that are not a due item (a repair, a battery, a car wash).
+- **New:** **Costs.** "Done" (and "New tires") now asks for an optional cost and a note. The history shows the costs for this year, the last 12 months and in total, and the vehicle line shows this year's costs. The currency comes from the Home Assistant settings.
+- **New:** Sensor **Costs this year** per vehicle (device class monetary), with the total and the last 12 months as attributes.
+- **New:** `garage.complete_item` accepts `cost`. New WebSocket commands `garage/history`, `garage/add_history`, `garage/update_history` and `garage/delete_history`.
+- **Changed:** The history keeps the newest 200 entries **per vehicle** (it used to be 500 for all vehicles together). Deleting a vehicle now deletes its history too; leftover history of vehicles deleted earlier is removed on the next start.
 
 ## 0.4.1
 

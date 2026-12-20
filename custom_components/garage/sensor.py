@@ -1,6 +1,7 @@
 """Sensoren pro Fahrzeug: Kilometerstand, nächste Fälligkeit, Anzahl Fälligkeiten, Versicherungs-Kilometer, Verbrauch."""
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
@@ -10,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, SIGNAL_UPDATED
 from .manager import GarageManager
@@ -48,6 +50,7 @@ async def async_setup_entry(
             OdometerSensor(mgr, entry, vehicle_id),
             NextDueSensor(mgr, entry, vehicle_id),
             AttentionSensor(mgr, entry, vehicle_id),
+            CostsYearSensor(mgr, entry, vehicle_id),
         ]
         if vehicle["insurance"]["enabled"] and vehicle["insurance"]["limit_km"]:
             entities.append(InsuranceSensor(mgr, entry, vehicle_id))
@@ -246,3 +249,32 @@ class FuelCostSensor(GarageSensor):
         if not stats:
             return {}
         return {"total_cost": stats["total_cost"], "last_price_per_liter": stats["last_price_l"]}
+class CostsYearSensor(GarageSensor):
+    """Summe der Kosten aus der Historie im laufenden Kalenderjahr."""
+
+    key = "costs_year"
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_state_class = SensorStateClass.TOTAL
+    _attr_suggested_display_precision = 2
+    _attr_icon = "mdi:cash-multiple"
+
+    def __init__(self, mgr: GarageManager, entry: ConfigEntry, vehicle_id: str) -> None:
+        super().__init__(mgr, entry, vehicle_id)
+        self._attr_native_unit_of_measurement = mgr.hass.config.currency
+
+    @property
+    def native_value(self) -> float | None:
+        return self._mgr.costs_this_year(self._vehicle_id) if self._vehicle else None
+
+    @property
+    def last_reset(self) -> datetime:
+        now = dt_util.now()
+        return now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        view = self._mgr.history_view(self._vehicle_id)
+        if not view:
+            return {}
+        costs = view["costs"]
+        return {"total": costs["total"], "last_12_months": costs["last_12m"], "entries": costs["count"]}

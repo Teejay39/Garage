@@ -23,6 +23,8 @@ from .manager import GarageManager
 
 DATE = vol.Any(None, "", cv.string)
 NUMBER = vol.Any(None, "", vol.Coerce(float))
+COST = vol.Any(None, "", vol.All(vol.Coerce(float), vol.Range(min=0, max=1_000_000)))
+NOTE = vol.All(cv.string, vol.Length(max=200))
 
 
 def _file_hash(path: Path) -> str:
@@ -136,7 +138,8 @@ async def ws_set_insurance_start(hass, connection, msg):
         vol.Optional("km"): NUMBER,
         vol.Optional("next_date"): DATE,
         vol.Optional("next_km"): NUMBER,
-        vol.Optional("note", default=""): vol.All(cv.string, vol.Length(max=200)),
+        vol.Optional("cost"): COST,
+        vol.Optional("note", default=""): NOTE,
     }
 )
 @websocket_api.async_response
@@ -153,6 +156,7 @@ async def ws_complete(hass, connection, msg):
         else parse_date(msg.get("next_date")),
         _opt_number(msg.get("next_km")),
         msg["note"],
+        _opt_number(msg.get("cost")),
     )
     if ok:
         connection.send_result(msg["id"])
@@ -201,6 +205,56 @@ def ws_delete_fuel(hass, connection, msg):
         connection.send_result(msg["id"])
     else:
         connection.send_error(msg["id"], "not_found", "Vehicle or fuel entry not found")
+HISTORY_FIELDS = {
+    vol.Optional("name"): vol.All(cv.string, vol.Length(max=60)),
+    vol.Optional("date"): DATE,
+    vol.Optional("km"): vol.Any(None, "", vol.All(vol.Coerce(float), vol.Range(min=0, max=10_000_000))),
+    vol.Optional("cost"): COST,
+    vol.Optional("note"): vol.Any(None, NOTE),
+}
+
+
+@websocket_api.websocket_command({vol.Required("type"): "garage/history", vol.Required("vehicle_id"): cv.string})
+@callback
+def ws_history(hass, connection, msg):
+    view = _manager(hass).history_view(msg["vehicle_id"])
+    if view is None:
+        connection.send_error(msg["id"], "not_found", "Vehicle not found")
+    else:
+        connection.send_result(msg["id"], view)
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "garage/add_history", vol.Required("vehicle_id"): cv.string, **HISTORY_FIELDS}
+)
+@callback
+def ws_add_history(hass, connection, msg):
+    entry_id = _manager(hass).add_history(msg["vehicle_id"], msg)
+    if entry_id:
+        connection.send_result(msg["id"], {"id": entry_id})
+    else:
+        connection.send_error(msg["id"], "invalid", "Entry needs a vehicle, a name and a date")
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "garage/update_history", vol.Required("entry_id"): cv.string, **HISTORY_FIELDS}
+)
+@callback
+def ws_update_history(hass, connection, msg):
+    data = {k: v for k, v in msg.items() if k not in ("type", "id", "entry_id")}
+    if _manager(hass).update_history(msg["entry_id"], data):
+        connection.send_result(msg["id"])
+    else:
+        connection.send_error(msg["id"], "invalid", "Entry not found or invalid")
+
+
+@websocket_api.websocket_command({vol.Required("type"): "garage/delete_history", vol.Required("entry_id"): cv.string})
+@callback
+def ws_delete_history(hass, connection, msg):
+    if _manager(hass).delete_history(msg["entry_id"]):
+        connection.send_result(msg["id"])
+    else:
+        connection.send_error(msg["id"], "not_found", "Entry not found")
 
 
 # ---------------------------- Einrichtung ----------------------------
@@ -220,8 +274,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     digest = await hass.async_add_executor_job(_file_hash, card_file)
     add_extra_js_url(hass, f"{CARD_URL}?v={FRONTEND_VERSION}-{digest}")
 
-    for command in (ws_subscribe, ws_save_vehicle, ws_delete_vehicle, ws_save_settings, ws_set_odometer, ws_set_insurance_start, ws_complete,
-                    ws_save_fuel, ws_delete_fuel):
+    for command in (
+        ws_subscribe, ws_save_vehicle, ws_delete_vehicle, ws_save_settings, ws_set_odometer,
+        ws_set_insurance_start, ws_complete, ws_history, ws_add_history, ws_update_history, ws_delete_history,
+        ws_save_fuel, ws_delete_fuel,
+    ):
         websocket_api.async_register_command(hass, command)
 
     def find(call: ServiceCall) -> dict:
@@ -261,6 +318,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             call.data.get("next_date"),
             call.data.get("next_km"),
             call.data.get("note", ""),
+            call.data.get("cost"),
         )
         if not ok:
             raise ServiceValidationError("Konnte nicht als erledigt markiert werden.")
@@ -304,7 +362,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 vol.Optional("km"): vol.All(vol.Coerce(float), vol.Range(min=0)),
                 vol.Optional("next_date"): cv.date,
                 vol.Optional("next_km"): vol.All(vol.Coerce(float), vol.Range(min=0)),
-                vol.Optional("note", default=""): vol.All(cv.string, vol.Length(max=200)),
+                vol.Optional("cost"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1_000_000)),
+                vol.Optional("note", default=""): NOTE,
             }
         ),
     )
