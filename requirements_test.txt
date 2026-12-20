@@ -1,0 +1,6 @@
+# Test dependencies (CI and local): pip install -r requirements_test.txt
+# home-assistant-frontend must match the version Home Assistant's own frontend
+# component asks for (homeassistant/components/frontend/manifest.json), because
+# the garage integration depends on frontend. Update both pins together.
+pytest-homeassistant-custom-component==0.13.316
+home-assistant-frontend==20260128.6
