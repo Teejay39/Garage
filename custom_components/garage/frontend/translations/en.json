@@ -138,11 +138,11 @@
   "f_tire_season": "Type",
   "season_allseason": "All-season tires",
   "f_tire_size": "Size",
-  "f_tire_made": "Made in",
-  "f_tire_dot": "DOT number (4 digits)",
+  "f_tire_made": "Made in (or use the DOT number)",
+  "f_tire_dot": "DOT number (optional)",
   "f_tire_max_age": "Maximum age (years)",
   "f_tire_active": "In stock (untick when disposed of)",
-  "f_tire_hint": "The DOT number is on the sidewall: the last four digits are week and year, 2321 = week 23 of 2021. If left empty, the maximum age from the settings applies.",
+  "f_tire_hint": "Without its own maximum age, the one from the settings applies.",
   "add_tire_set": "Add tire set",
   "set_tire_age": "Tires: maximum age in years",
   "set_tire_age_hint": "Manufacturers advise having tires checked from about 6 years and replacing them after 10 years at the latest.",
@@ -151,5 +151,8 @@
   "set_sort": "Show what is due next first",
   "set_sort_hint": "Off: fixed order (inspection, service, insurance, custom items). Tires always stay at the bottom.",
   "tires_change_in": "Change {when}",
-  "no_items_ro": "Nothing tracked."
+  "no_items_ro": "Nothing tracked.",
+  "f_tire_dot_hint": "It is on the tire sidewall after “DOT”. The last four digits are week and year: 2321 = week 23 of 2021. Month and year are then filled in automatically.",
+  "f_tire_dot_ok": "Filled in: made {date}.",
+  "f_tire_dot_bad": "That does not fit: the first two digits are the week (01 to 53), the last two the year (not in the future)."
 }

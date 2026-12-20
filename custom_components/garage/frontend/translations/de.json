@@ -138,11 +138,11 @@
   "f_tire_season": "Art",
   "season_allseason": "Ganzjahresreifen",
   "f_tire_size": "Größe",
-  "f_tire_made": "Hergestellt im",
-  "f_tire_dot": "DOT-Nummer (4 Ziffern)",
+  "f_tire_made": "Hergestellt im (oder über die DOT-Nummer)",
+  "f_tire_dot": "DOT-Nummer (optional)",
   "f_tire_max_age": "Höchstalter (Jahre)",
   "f_tire_active": "Im Bestand (abhaken, wenn entsorgt)",
-  "f_tire_hint": "Die DOT-Nummer steht an der Reifenflanke: die letzten vier Ziffern sind Woche und Jahr, 2321 = 23. Woche 2021. Leer gelassen gilt das Höchstalter aus den Einstellungen.",
+  "f_tire_hint": "Ohne eigenes Höchstalter gilt das aus den Einstellungen.",
   "add_tire_set": "Reifensatz hinzufügen",
   "set_tire_age": "Reifen: Höchstalter in Jahren",
   "set_tire_age_hint": "Hersteller raten, Reifen ab etwa 6 Jahren prüfen zu lassen und nach spätestens 10 Jahren zu tauschen.",
@@ -151,5 +151,8 @@
   "set_sort": "Nächste Fälligkeit zuerst anzeigen",
   "set_sort_hint": "Aus: feste Reihenfolge (TÜV, Service, Versicherung, eigene Einträge). Die Reifen stehen immer unten.",
   "tires_change_in": "Wechsel {when}",
-  "no_items_ro": "Nichts erfasst."
+  "no_items_ro": "Nichts erfasst.",
+  "f_tire_dot_hint": "Steht an der Reifenflanke hinter „DOT“. Die letzten vier Ziffern sind Woche und Jahr: 2321 = Woche 23 im Jahr 2021. Monat und Jahr werden dann automatisch eingetragen.",
+  "f_tire_dot_ok": "Übernommen: hergestellt {date}.",
+  "f_tire_dot_bad": "Das passt nicht: Die ersten zwei Ziffern sind die Woche (01 bis 53), die letzten zwei das Jahr (nicht in der Zukunft)."
 }

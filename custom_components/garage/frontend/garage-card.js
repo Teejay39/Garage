@@ -1,7 +1,7 @@
 /* Garage – Dashboard-Karte für Home Assistant (ohne externe Abhängigkeiten) */
 
 /* Muss zu FRONTEND_VERSION in const.py passen: damit erkennt die Karte, dass der Browser eine alte Version geladen hat */
-const CARD_VERSION = "0.4.0";
+const CARD_VERSION = "0.4.1";
 
 /* ===================== Texte =====================
    Die Texte liegen in translations/<sprache>.json (de.json, en.json, ...). */
@@ -84,7 +84,7 @@ const dayPicker = (value, onChange, lang, labels) => {
   return h("div", { class: "md" }, mSel, dSel);
 };
 /* Auswahl für einen Monat im Jahr, Wert "JJJJ-MM" oder "" (leer) */
-const monthPicker = (value, onChange, lang, labels) => {
+const monthPicker = (value, onChange, lang, labels, range) => {
   const now = new Date().getFullYear();
   const match = /^(\d{4})-(\d{1,2})/.exec(String(value || ""));
   let y = match ? Number(match[1]) : 0;
@@ -94,9 +94,11 @@ const monthPicker = (value, onChange, lang, labels) => {
   const ySel = h("select", { "aria-label": labels.year });
   const fill = () => {
     mSel.replaceChildren(h("option", { value: "", text: "–", selected: !m }), ...Array.from({ length: 12 }, (_, i) => h("option", { value: String(i + 1), text: monthName(i), selected: i + 1 === m })));
-    const years = new Set(Array.from({ length: 10 }, (_, i) => now - 1 + i));
+    // Standard: nächstes Jahr bis in 8 Jahren (Fälligkeiten). Mit range {from, to}: z. B. Herstellung, neuestes Jahr zuerst
+    const years = new Set(range ? Array.from({ length: range.to - range.from + 1 }, (_, i) => range.from + i) : Array.from({ length: 10 }, (_, i) => now - 1 + i));
     if (y) years.add(y);
-    ySel.replaceChildren(h("option", { value: "", text: "–", selected: !y }), ...[...years].sort().map((v) => h("option", { value: String(v), text: String(v), selected: v === y })));
+    const list = [...years].sort((a, b) => (range ? b - a : a - b));
+    ySel.replaceChildren(h("option", { value: "", text: "–", selected: !y }), ...list.map((v) => h("option", { value: String(v), text: String(v), selected: v === y })));
   };
   const emit = () => onChange(m && y ? `${y}-${pad2(m)}` : "");
   mSel.addEventListener("change", () => { m = Number(mSel.value) || 0; if (m && !y) { y = now; fill(); } emit(); });
@@ -114,7 +116,7 @@ const dotToMonth = (code) => {
   const t = String(code || "").trim();
   if (!/^\d{4}$/.test(t)) return "";
   const week = Number(t.slice(0, 2));
-  if (week < 1 || week > 53) return "";
+  if (week < 1 || week > 53 || 2000 + Number(t.slice(2)) > new Date().getFullYear()) return "";
   return `${2000 + Number(t.slice(2))}-${pad2(Math.min(12, Math.max(1, Math.ceil((week * 12) / 52.18))))}`;
 };
 const SEVERITY = { overdue: 0, soon: 1, ok: 2, unset: 3 };
@@ -811,10 +813,22 @@ class GarageCard extends GarageBase {
     const renderSets = () => {
       setsBox.replaceChildren(
         ...draft.tire_sets.map((t, i) => {
-          const picker = monthPicker(t.made, (m) => { t.made = m; }, this._lang(), { month: this._t("set_month"), year: this._t("set_year") });
+          const thisYear = new Date().getFullYear();
+          const picker = monthPicker(t.made, (m) => { t.made = m; }, this._lang(), { month: this._t("set_month"), year: this._t("set_year") }, { from: thisYear - 20, to: thisYear });
+          const dotInfo = h("p", { class: "hint", text: this._t("f_tire_dot_hint") });
           const dot = h("input", { type: "text", inputMode: "numeric", maxLength: 4, placeholder: "2321", oninput: (e) => {
-            const m = dotToMonth(e.target.value);
-            if (m) { t.made = m; picker.setValue(m); }
+            const digits = e.target.value.replace(/\D/g, "").slice(0, 4);
+            if (e.target.value !== digits) e.target.value = digits;
+            dotInfo.style.color = "";
+            if (digits.length < 4) { dotInfo.textContent = this._t("f_tire_dot_hint"); return; }
+            const m = dotToMonth(digits);
+            if (m) {
+              t.made = m; picker.setValue(m);
+              dotInfo.textContent = this._t("f_tire_dot_ok", { date: this._fmtMonth(`${m}-01`) });
+            } else {
+              dotInfo.textContent = this._t("f_tire_dot_bad");
+              dotInfo.style.color = "var(--error-color, #db4437)";
+            }
           } });
           const season = h("select", { onchange: (e) => { t.season = e.target.value; } },
             ["winter", "summer", "allseason"].map((x) => h("option", { value: x, text: this._t(`season_${x}`), selected: (t.season || "summer") === x })));
@@ -822,10 +836,10 @@ class GarageCard extends GarageBase {
             h("div", { class: "two" }, field(t, "name", this._t("f_tire_name"), "text", { placeholder: this._t("f_tire_name_ph") }),
               h("label", { class: "fld" }, h("span", { text: this._t("f_tire_season") }), season)),
             field(t, "size", this._t("f_tire_size"), "text", { placeholder: "205/55 R16" }),
+            h("label", { class: "fld" }, h("span", { text: this._t("f_tire_dot") }), dot),
+            dotInfo,
             h("div", { class: "fld" }, h("span", { text: this._t("f_tire_made") }), picker),
-            h("div", { class: "two" },
-              h("label", { class: "fld" }, h("span", { text: this._t("f_tire_dot") }), dot),
-              field(t, "max_age", this._t("f_tire_max_age"), "number", { min: "1", max: "15", placeholder: String(this._data?.settings?.tire_max_age_years ?? 6) })),
+            field(t, "max_age", this._t("f_tire_max_age"), "number", { min: "1", max: "15", placeholder: String(this._data?.settings?.tire_max_age_years ?? 6) }),
             check(t, "active", this._t("f_tire_active")),
             h("button", { type: "button", class: "btn danger", text: this._t("remove"), onclick: () => { draft.tire_sets.splice(i, 1); renderSets(); } }));
         }),

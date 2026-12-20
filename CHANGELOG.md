@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- **Fixed:** The "Made in" year list of a tire set started at the current year, so older tires could only be set through the DOT number. It now reaches 20 years back and stops at the current year, newest first.
+- **Changed:** The DOT field has a hint right under it (where to find the number, what the digits mean) and answers while you type: "Filled in: made June 2021", or an explanation if the number does not fit (week above 53, year in the future). Only digits are accepted.
+- **Changed:** The DOT field now comes before the month and year, because it fills them in.
+
 ## 0.4.0
 
 - **New:** Third card **Garage view** (`custom:garage-view-card`): the same overview as the Garage card, but read-only. No cog, no edit, no odometer entry, no "Add vehicle", and tapping does nothing. It is meant for wall displays and for family members who should only look. All settings (order, language, reminders and so on) come from the Garage card, so there is nothing to keep in sync.
