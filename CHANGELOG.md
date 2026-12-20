@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.6
+
+- **Changed:** The tire change row now says "Change in 4 months" on the right, and the date ("Summer tires from 15/04/2027") is underneath.
+
 ## 0.3.5
 
 - **New:** Setting **Show what is due next first** in the cog menu. On (default): the most urgent item of each vehicle is at the top. Off: fixed order (inspection, service, insurance, custom items), with the tires always at the bottom.

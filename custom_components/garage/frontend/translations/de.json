@@ -149,5 +149,6 @@
   "badge_next": "Nächstes: {item}",
   "group_tires": "Reifen",
   "set_sort": "Nächste Fälligkeit zuerst anzeigen",
-  "set_sort_hint": "Aus: feste Reihenfolge (TÜV, Service, Versicherung, eigene Einträge). Die Reifen stehen immer unten."
+  "set_sort_hint": "Aus: feste Reihenfolge (TÜV, Service, Versicherung, eigene Einträge). Die Reifen stehen immer unten.",
+  "tires_change_in": "Wechsel {when}"
 }

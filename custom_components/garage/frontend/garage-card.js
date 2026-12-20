@@ -1,7 +1,7 @@
 /* Garage – Dashboard-Karte für Home Assistant (ohne externe Abhängigkeiten) */
 
 /* Muss zu FRONTEND_VERSION in const.py passen: damit erkennt die Karte, dass der Browser eine alte Version geladen hat */
-const CARD_VERSION = "0.3.5";
+const CARD_VERSION = "0.3.6";
 
 /* ===================== Texte =====================
    Die Texte liegen in translations/<sprache>.json (de.json, en.json, ...). */
@@ -307,10 +307,13 @@ class GarageBase extends HTMLElement {
       sub = bits.join(" · ");
     } else if (kind === "tires") {
       label = this._t("tires_label", { season: this._seasonName(item.current) });
-      main = item.days_left < 0
-        ? this._t("tires_switch_now", { season: this._seasonName(item.target) })
-        : `${this._t("tires_from", { season: this._seasonName(item.target), date: this._fmtDate(item.due_date) })}`;
-      if (item.days_left >= 0) sub = this._dayText(item.days_left);
+      if (item.days_left < 0) {
+        main = this._t("tires_switch_now", { season: this._seasonName(item.target) });
+      } else {
+        main = this._t("tires_change_in", { when: this._dayText(item.days_left) });
+        const from = this._t("tires_from", { season: this._seasonName(item.target), date: this._fmtDate(item.due_date) });
+        sub = from.charAt(0).toUpperCase() + from.slice(1);
+      }
     } else {
       const parts = [];
       const dateFirst = item.basis !== "km";
