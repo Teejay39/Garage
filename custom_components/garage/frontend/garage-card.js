@@ -1,7 +1,7 @@
 /* Garage – Dashboard-Karte für Home Assistant (ohne externe Abhängigkeiten) */
 
 /* Muss zu FRONTEND_VERSION in const.py passen: damit erkennt die Karte, dass der Browser eine alte Version geladen hat */
-const CARD_VERSION = "0.3.6";
+const CARD_VERSION = "0.3.7";
 
 /* ===================== Texte =====================
    Die Texte liegen in translations/<sprache>.json (de.json, en.json, ...). */
@@ -139,6 +139,14 @@ const STYLE = `
   .update { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -4px 0 12px; padding: 10px 12px; border-radius: 8px; background: var(--secondary-background-color); color: var(--primary-text-color); border: 1px solid var(--warning-color, #ff9800); font-size: 0.9rem; }
   .veh { padding: 14px 0; border-top: 1px solid var(--divider-color); }
   .veh:first-of-type { border-top: 0; padding-top: 0; }
+  .cq { container-type: inline-size; }
+  @container (min-width: 700px) {
+    .body.multi { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+    .body.multi .veh { border: 1px solid var(--divider-color); border-radius: 12px; padding: 14px; }
+    .body.multi .veh:first-of-type { padding-top: 14px; }
+    .body.multi .veh.wide, .body.multi > .btn.add, .body.multi > .empty { grid-column: 1 / -1; }
+    .body.multi > .btn.add { justify-self: start; }
+  }
   .vtop { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .vname { font-size: 1rem; font-weight: 500; color: var(--primary-text-color); }
   .plate { font-size: 0.8rem; color: var(--secondary-text-color); white-space: nowrap; }
@@ -384,8 +392,9 @@ class GarageCard extends GarageBase {
   _build() {
     this._title = h("div", { class: "head" });
     this._updateBar = h("div", { class: "update", hidden: true, role: "alert" });
-    this._body = h("div", {});
-    this._card = h("ha-card", {}, this._updateBar, this._title, this._body);
+    this._body = h("div", { class: "body" });
+    // Container für die Breitenabfrage: ab genug Breite stehen zwei Fahrzeuge nebeneinander
+    this._card = h("ha-card", {}, this._updateBar, this._title, h("div", { class: "cq" }, this._body));
     this.shadowRoot.replaceChildren(h("style", { text: STYLE }), this._card);
     this._sig = "";
     this._render();
@@ -425,6 +434,7 @@ class GarageCard extends GarageBase {
     this._renderUpdate();
 
     if (this._ui.settings) {
+      this._body.classList.remove("multi");
       this._body.replaceChildren(this._settingsPanel());
       return;
     }
@@ -435,6 +445,7 @@ class GarageCard extends GarageBase {
     if (this._cfg.show_add && this._ui.edit !== "new") {
       blocks.push(h("button", { type: "button", class: "btn add", onclick: () => this._setUi({ edit: "new", km: null, form: null, settings: false }), text: this._t("add_vehicle") }));
     }
+    this._body.classList.toggle("multi", vehicles.length > 1);
     this._body.replaceChildren(...blocks);
   }
 
@@ -701,7 +712,7 @@ class GarageCard extends GarageBase {
       }
     };
 
-    return h("section", { class: "veh" },
+    return h("section", { class: "veh wide" },
       h("div", { class: "vname", text: this._t("settings") }),
       h("div", { class: "meta" }),
       h("label", { class: "fld" }, h("span", { text: this._t("set_language") }), language),
@@ -835,7 +846,7 @@ class GarageCard extends GarageBase {
       this._setUi({ edit: null });
     };
 
-    return h("section", { class: "veh" },
+    return h("section", { class: "veh wide" },
       h("div", { class: "vname", text: isNew ? this._t("add_vehicle") : this._t("edit_vehicle", { name: v.name }) }),
       h("div", { class: "meta" }),
       h("div", { class: "two" }, field(draft, "name", this._t("f_name")), field(draft, "plate", this._t("f_plate"))),

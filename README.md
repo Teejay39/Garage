@@ -55,6 +55,12 @@ The card and the notifications are available in **English and German**, and more
 
 The card loads itself, no dashboard resource needs to be added.
 
+### Wide cards
+
+On a wide card (about 700 px and more, for example a wide section or the panel view) two vehicles are shown **side by side**. On a narrow card they are stacked.
+
+<p align="center"><img src="docs/images/card-wide.png" alt="Two vehicles side by side on a wide card" width="720"></p>
+
 ### Ticking something off
 
 Tap an item, press **Done** and confirm the date and the odometer. The next due date and kilometres are filled in from the interval, so one tap is usually enough.

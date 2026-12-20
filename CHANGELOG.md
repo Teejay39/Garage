@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.7
+
+- **New:** On a wide card (about 700 px and more, for example a wide section or a panel view) **two vehicles are shown side by side**. On narrow cards, and with only one vehicle, nothing changes.
+
 ## 0.3.6
 
 - **Changed:** The tire change row now says "Change in 4 months" on the right, and the date ("Summer tires from 15/04/2027") is underneath.
