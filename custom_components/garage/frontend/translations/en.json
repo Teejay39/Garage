@@ -150,5 +150,6 @@
   "group_tires": "Tires",
   "set_sort": "Show what is due next first",
   "set_sort_hint": "Off: fixed order (inspection, service, insurance, custom items). Tires always stay at the bottom.",
-  "tires_change_in": "Change {when}"
+  "tires_change_in": "Change {when}",
+  "no_items_ro": "Nothing tracked."
 }

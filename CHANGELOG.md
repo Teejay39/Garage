@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- **New:** Third card **Garage view** (`custom:garage-view-card`): the same overview as the Garage card, but read-only. No cog, no edit, no odometer entry, no "Add vehicle", and tapping does nothing. It is meant for wall displays and for family members who should only look. All settings (order, language, reminders and so on) come from the Garage card, so there is nothing to keep in sync.
+
 ## 0.3.7
 
 - **New:** On a wide card (about 700 px and more, for example a wide section or a panel view) **two vehicles are shown side by side**. On narrow cards, and with only one vehicle, nothing changes.

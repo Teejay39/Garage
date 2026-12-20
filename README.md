@@ -28,7 +28,8 @@ The card and the notifications are available in **English and German**, and more
   Or type the reading into the card, or call a service from an automation
 - **Several vehicles**, each with its own people to notify
 - **Reminders** to the people of a vehicle: when something becomes due soon, when it is overdue and every 7 days after that (configurable)
-- **Mini display:** a second, tiny read-only card ("1 due soon") for a header or next to other tiles
+- **View card:** the full overview, but read-only, for wall displays or family members who should only look
+- **Mini display:** a tiny read-only card ("1 due soon") for a header or next to other tiles
 - **Sensors** for the odometer, the next due date, the number of open items and the insurance kilometres left, plus a
   **problem** sensor per vehicle for automations
 - **Visual card editor**, no YAML needed
@@ -82,6 +83,22 @@ show_add: true     # show the "Add vehicle" button
 | `vehicle` | all | Show only this vehicle (name, plate or ID) |
 | `show_add` | `true` | Show the button to add a vehicle |
 | `language` | `auto` | `auto`, `de` or `en`. Overrides the setting of the integration |
+
+## View card
+
+`custom:garage-view-card` shows the same overview as the Garage card, but **read-only**: no cog, no edit, no odometer entry, no "Add vehicle", and tapping an item does nothing. Use it on a wall display or for family members who should only look. Add it with **Add card → Garage view**, or by hand:
+
+```yaml
+type: custom:garage-view-card
+title: Garage    # leave empty for no heading
+vehicle: Passat  # empty = all vehicles
+```
+
+All settings (order, language, reminders and so on) are made in the Garage card, so there is nothing to keep in sync. Two vehicles are shown side by side on a wide card, just like in the Garage card.
+
+<p align="center"><img src="docs/images/view-card.png" alt="The read-only view card" width="720"></p>
+
+The view card only hides the buttons. It is not a permission system: anyone who can use your dashboards could still call the integration's services.
 
 ## Mini display
 

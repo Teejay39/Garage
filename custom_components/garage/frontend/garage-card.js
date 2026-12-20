@@ -1,7 +1,7 @@
 /* Garage – Dashboard-Karte für Home Assistant (ohne externe Abhängigkeiten) */
 
 /* Muss zu FRONTEND_VERSION in const.py passen: damit erkennt die Karte, dass der Browser eine alte Version geladen hat */
-const CARD_VERSION = "0.3.7";
+const CARD_VERSION = "0.4.0";
 
 /* ===================== Texte =====================
    Die Texte liegen in translations/<sprache>.json (de.json, en.json, ...). */
@@ -159,6 +159,7 @@ const STYLE = `
   .ghead { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 0.75rem; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--secondary-text-color); }
   .ghead ha-icon { --mdc-icon-size: 16px; }
   .item { display: block; width: 100%; margin: 0 0 10px; padding: 0; border: 0; background: none; font: inherit; text-align: left; color: inherit; cursor: pointer; }
+  .item.ro { cursor: default; }
   .item:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; border-radius: 6px; }
   .line { display: flex; justify-content: space-between; gap: 12px; font-size: 0.9rem; margin-bottom: 4px; }
   .lbl { color: var(--primary-text-color); }
@@ -371,6 +372,9 @@ class GarageCard extends GarageBase {
     this._flash = "";
   }
 
+  /* Die Ansichtskarte (GarageViewCard) überschreibt das: nur lesen, nichts ändern */
+  get _ro() { return false; }
+
   static getStubConfig() { return {}; }
   static getConfigElement() { return document.createElement("garage-card-editor"); }
 
@@ -426,7 +430,7 @@ class GarageCard extends GarageBase {
       h("ha-icon", { icon: "mdi:car" }),
       h("span", { text: title || this._t("title") }),
       h("span", { class: "sp" }),
-      ...(this._ui.settings ? [] : [h("button", {
+      ...(this._ui.settings || this._ro ? [] : [h("button", {
         type: "button", class: "icon-btn", title: this._t("settings"), "aria-label": this._t("settings"),
         onclick: () => this._setUi({ settings: true, edit: null, km: null, form: null }),
       }, h("ha-icon", { icon: "mdi:cog" }))]),
@@ -442,7 +446,7 @@ class GarageCard extends GarageBase {
     const blocks = vehicles.map((v) => (this._ui.edit === v.id ? this._editor(v) : this._vehicleBlock(v)));
     if (this._ui.edit === "new") blocks.push(this._editor(null));
     if (!vehicles.length && this._ui.edit !== "new") blocks.push(h("p", { class: "empty", text: this._t("no_vehicles") }));
-    if (this._cfg.show_add && this._ui.edit !== "new") {
+    if (this._cfg.show_add && !this._ro && this._ui.edit !== "new") {
       blocks.push(h("button", { type: "button", class: "btn add", onclick: () => this._setUi({ edit: "new", km: null, form: null, settings: false }), text: this._t("add_vehicle") }));
     }
     this._body.classList.toggle("multi", vehicles.length > 1);
@@ -466,10 +470,10 @@ class GarageCard extends GarageBase {
     meta.push(h("span", { text: v.odometer != null ? this._km(v.odometer) : this._t("no_odometer") }));
     if (v.avg_km_month) meta.push(h("span", { text: this._t("per_month", { km: this._fmtNum(v.avg_km_month) }) }));
     meta.push(h("span", { class: "sp" }));
-    if (v.odometer_writable) {
+    if (v.odometer_writable && !this._ro) {
       meta.push(h("button", { type: "button", class: "icon-btn", onclick: () => this._setUi({ km: v.id, form: null, open: null }) }, h("ha-icon", { icon: "mdi:counter" }), this._t("enter_km")));
     }
-    meta.push(h("button", { type: "button", class: "icon-btn", "aria-label": this._t("edit"), onclick: () => this._setUi({ edit: v.id, km: null, form: null }) }, h("ha-icon", { icon: "mdi:pencil" }), this._t("edit")));
+    if (!this._ro) meta.push(h("button", { type: "button", class: "icon-btn", "aria-label": this._t("edit"), onclick: () => this._setUi({ edit: v.id, km: null, form: null }) }, h("ha-icon", { icon: "mdi:pencil" }), this._t("edit")));
 
     const nodes = [
       h("div", { class: "vtop" }, h("span", { class: "vname", text: v.name }), v.plate ? h("span", { class: "plate", text: v.plate }) : null),
@@ -478,10 +482,10 @@ class GarageCard extends GarageBase {
     if (this._ui.km === v.id) nodes.push(this._kmForm(v));
     const isTire = (i) => i.kind === "tires" || i.kind === "tire_age";
     const items = this._sorted(v.items);
-    if (!items.length) nodes.push(h("p", { class: "empty", text: this._t("no_items") }));
+    if (!items.length) nodes.push(h("p", { class: "empty", text: this._t(this._ro ? "no_items_ro" : "no_items") }));
     const rows = (list) => list.flatMap((item) => [
       this._itemRow(v, item),
-      ...(this._ui.open === `${v.id}:${item.id}` ? [this._itemPanel(v, item)] : []),
+      ...(!this._ro && this._ui.open === `${v.id}:${item.id}` ? [this._itemPanel(v, item)] : []),
     ]);
     // TÜV, Service, Versicherung usw. oben, die Reifen als eigener, hinterlegter Abschnitt darunter
     nodes.push(...rows(items.filter((i) => !isTire(i))));
@@ -499,6 +503,12 @@ class GarageCard extends GarageBase {
     const info = this._itemInfo(item);
     const key = `${v.id}:${item.id}`;
     const open = this._ui.open === key;
+    if (this._ro) {
+      return h("div", { class: `item ro ${item.status}` },
+        h("span", { class: "line" }, h("span", { class: "lbl", text: info.label }), h("span", { class: "val", text: info.main })),
+        h("span", { class: "bar" }, h("span", { class: "fill", style: `width: ${info.pct}%` })),
+        info.sub ? h("span", { class: "sub", text: info.sub }) : null);
+    }
     return h("button", {
       type: "button", class: `item ${item.status}`, "aria-expanded": String(open),
       onclick: () => this._setUi({ open: open ? null : key, form: null, km: null }),
@@ -880,6 +890,12 @@ class GarageCard extends GarageBase {
 }
 
 /* ===================== Mini-Anzeige ===================== */
+/* Ansichtskarte: zeigt dasselbe wie die Garage-Karte, lässt sich aber nicht bedienen. Alle Einstellungen kommen von der Garage-Karte. */
+class GarageViewCard extends GarageCard {
+  get _ro() { return true; }
+  static getConfigElement() { return document.createElement("garage-view-card-editor"); }
+}
+
 class GarageBadge extends GarageBase {
   constructor() {
     super();
@@ -1015,6 +1031,17 @@ class GarageCardEditor extends GarageEditorBase {
   }
 }
 
+class GarageViewCardEditor extends GarageEditorBase {
+  get _defaults() { return { title: "", vehicle: "" }; }
+  get _prefix() { return "ed_card_"; }
+  _fields(lang, select, vehicles) {
+    return [
+      { name: "title", selector: { text: {} } },
+      { name: "vehicle", selector: select(vehicles) },
+    ];
+  }
+}
+
 class GarageBadgeEditor extends GarageEditorBase {
   get _defaults() { return BADGE_DEFAULTS; }
   get _prefix() { return "ed_badge_"; }
@@ -1030,6 +1057,8 @@ class GarageBadgeEditor extends GarageEditorBase {
 
 customElements.define("garage-card", GarageCard);
 customElements.define("garage-card-editor", GarageCardEditor);
+customElements.define("garage-view-card", GarageViewCard);
+customElements.define("garage-view-card-editor", GarageViewCardEditor);
 customElements.define("garage-badge", GarageBadge);
 customElements.define("garage-badge-editor", GarageBadgeEditor);
 window.customCards = window.customCards || [];
@@ -1040,6 +1069,14 @@ window.customCards.push({
   preview: false,
 });
 const _deUi = String((typeof navigator !== "undefined" && navigator.language) || "").toLowerCase().startsWith("de");
+window.customCards.push({
+  type: "garage-view-card",
+  name: _deUi ? "Garage Ansicht" : "Garage view",
+  description: _deUi
+    ? "Nur-Lese-Ansicht der Garage-Karte, zum Beispiel für Wanddisplays. Nichts lässt sich ändern."
+    : "Read-only view of the Garage card, for example for wall displays. Nothing can be changed.",
+  preview: false,
+});
 window.customCards.push({
   type: "garage-badge",
   name: _deUi ? "Garage Mini-Anzeige" : "Garage mini display",

@@ -150,5 +150,6 @@
   "group_tires": "Reifen",
   "set_sort": "Nächste Fälligkeit zuerst anzeigen",
   "set_sort_hint": "Aus: feste Reihenfolge (TÜV, Service, Versicherung, eigene Einträge). Die Reifen stehen immer unten.",
-  "tires_change_in": "Wechsel {when}"
+  "tires_change_in": "Wechsel {when}",
+  "no_items_ro": "Nichts erfasst."
 }
