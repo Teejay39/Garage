@@ -160,6 +160,49 @@ async def ws_complete(hass, connection, msg):
         connection.send_error(msg["id"], "not_found", "Vehicle or item not found")
 
 
+FUEL_FIELDS = {
+    vol.Optional("date"): DATE,
+    vol.Required("km"): vol.All(vol.Coerce(float), vol.Range(min=0, max=10_000_000)),
+    vol.Required("liters"): vol.All(vol.Coerce(float), vol.Range(min=0.01, max=1000)),
+    vol.Optional("price"): vol.Any(None, "", vol.All(vol.Coerce(float), vol.Range(min=0, max=100_000))),
+    vol.Optional("full", default=True): cv.boolean,
+    vol.Optional("note", default=""): vol.All(cv.string, vol.Length(max=200)),
+}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "garage/save_fuel",
+        vol.Required("vehicle_id"): cv.string,
+        vol.Optional("entry_id"): cv.string,
+        **FUEL_FIELDS,
+    }
+)
+@websocket_api.async_response
+async def ws_save_fuel(hass, connection, msg):
+    data = {k: msg.get(k) for k in ("date", "km", "liters", "price", "full", "note")}
+    entry = await _manager(hass).async_save_fuel(msg["vehicle_id"], data, msg.get("entry_id"))
+    if entry:
+        connection.send_result(msg["id"], entry)
+    else:
+        connection.send_error(msg["id"], "invalid", "Vehicle or fuel entry not found, or invalid values")
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "garage/delete_fuel",
+        vol.Required("vehicle_id"): cv.string,
+        vol.Required("entry_id"): cv.string,
+    }
+)
+@callback
+def ws_delete_fuel(hass, connection, msg):
+    if _manager(hass).delete_fuel(msg["vehicle_id"], msg["entry_id"]):
+        connection.send_result(msg["id"])
+    else:
+        connection.send_error(msg["id"], "not_found", "Vehicle or fuel entry not found")
+
+
 # ---------------------------- Einrichtung ----------------------------
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -177,7 +220,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     digest = await hass.async_add_executor_job(_file_hash, card_file)
     add_extra_js_url(hass, f"{CARD_URL}?v={FRONTEND_VERSION}-{digest}")
 
-    for command in (ws_subscribe, ws_save_vehicle, ws_delete_vehicle, ws_save_settings, ws_set_odometer, ws_set_insurance_start, ws_complete):
+    for command in (ws_subscribe, ws_save_vehicle, ws_delete_vehicle, ws_save_settings, ws_set_odometer, ws_set_insurance_start, ws_complete,
+                    ws_save_fuel, ws_delete_fuel):
         websocket_api.async_register_command(hass, command)
 
     def find(call: ServiceCall) -> dict:
@@ -260,6 +304,31 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 vol.Optional("km"): vol.All(vol.Coerce(float), vol.Range(min=0)),
                 vol.Optional("next_date"): cv.date,
                 vol.Optional("next_km"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+                vol.Optional("note", default=""): vol.All(cv.string, vol.Length(max=200)),
+            }
+        ),
+    )
+
+    async def handle_add_fuel(call: ServiceCall) -> None:
+        vehicle = find(call)
+        data = {k: call.data.get(k) for k in ("date", "km", "liters", "price", "full", "note")}
+        if data["date"] is not None:
+            data["date"] = data["date"].isoformat()
+        if not await _manager(hass).async_save_fuel(vehicle["id"], data):
+            raise ServiceValidationError("Tankstopp konnte nicht eingetragen werden.")
+
+    hass.services.async_register(
+        DOMAIN,
+        "add_fuel",
+        handle_add_fuel,
+        schema=vol.Schema(
+            {
+                vol.Required("vehicle"): cv.string,
+                vol.Optional("date"): cv.date,
+                vol.Required("km"): vol.All(vol.Coerce(float), vol.Range(min=0, max=10_000_000)),
+                vol.Required("liters"): vol.All(vol.Coerce(float), vol.Range(min=0.01, max=1000)),
+                vol.Optional("price"): vol.All(vol.Coerce(float), vol.Range(min=0, max=100_000)),
+                vol.Optional("full", default=True): cv.boolean,
                 vol.Optional("note", default=""): vol.All(cv.string, vol.Length(max=200)),
             }
         ),

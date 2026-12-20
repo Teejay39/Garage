@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+
+- **New:** **Fuel log** per vehicle, switched on under *Edit → Fuel log*. The card gets a "Fuel log" section with the average and the last consumption, the cost per 100 km, the latest fuel stops and a button **Add fuel stop** (date, odometer, liters, total price, full tank yes/no, note). Tap a stop to change or delete it.
+- **New:** Consumption is worked out from one full tank to the next. Partial fills in between count towards the next full tank, so forgetting a full tank only skews one interval.
+- **New:** Service `garage.add_fuel` and the sensors **Average consumption** (l/100 km) and **Average fuel cost** (per 100 km) for vehicles with the fuel log on.
+- **Changed:** A fuel stop with a higher odometer reading also updates the odometer (and so the forecast). A back-dated stop with a lower reading leaves it alone.
+- **Changed:** English and German texts for all of the above. The read-only view card shows the fuel log too, without the buttons.
+
 ## 0.4.1
 
 - **Fixed:** The "Made in" year list of a tire set started at the current year, so older tires could only be set through the DOT number. It now reaches 20 years back and stops at the current year, newest first.

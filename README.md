@@ -26,6 +26,8 @@ The card and the notifications are available in **English and German**, and more
   kilometre-based item is due, so "service in 1,000 km" becomes "soon" at the right time
 - **Odometer from a helper:** point a vehicle at an `input_number` or a distance sensor and Garage follows it.
   Or type the reading into the card, or call a service from an automation
+- **Fuel log** (optional, per vehicle): log each fuel stop with odometer, liters and price. Garage works out the consumption
+  from one full tank to the next (l/100 km, last stop and average) and the fuel cost per 100 km. The odometer is updated too
 - **Several vehicles**, each with its own people to notify
 - **Reminders** to the people of a vehicle: when something becomes due soon, when it is overdue and every 7 days after that (configurable)
 - **View card:** the full overview, but read-only, for wall displays or family members who should only look
@@ -170,6 +172,8 @@ For every vehicle Garage creates a device with:
 | `sensor.<vehicle>_next_due` | Days until the next item is due (negative = overdue) |
 | `sensor.<vehicle>_items_due_or_overdue` | Number of items that are soon or overdue |
 | `sensor.<vehicle>_insurance_km_remaining` | Kilometres left in the policy year (only with insurance and a limit) |
+| `sensor.<vehicle>_average_consumption` | Average consumption in l/100 km (only with the fuel log switched on) |
+| `sensor.<vehicle>_average_fuel_cost` | Fuel cost per 100 km, in your Home Assistant currency (only with the fuel log switched on) |
 | `binary_sensor.<vehicle>_needs_attention` | On when anything is soon or overdue |
 
 The exact IDs depend on your language and the vehicle name, check **Settings → Devices & services → Garage**.
@@ -180,6 +184,7 @@ The exact IDs depend on your language and the vehicle name, check **Settings →
 | --- | --- |
 | `garage.set_odometer` | Records the odometer of a vehicle (`vehicle`: name, plate or ID; `km`) |
 | `garage.set_insurance_start` | Confirms the odometer reading at the start of the insurance year (`vehicle`, `km`) and recalculates the annual mileage |
+| `garage.add_fuel` | Adds a fuel stop: `vehicle`, `km`, `liters`, optional `price` (total), `date` (default today), `full` (full tank, default on) and `note`. A higher `km` also becomes the current odometer |
 | `garage.complete_item` | Marks an item as done: `item` is `TÜV`, `Service`, `Tires`, `Insurance`, the name of a tire set or of a custom item. For new tires `next_date` is the date they were made. Optional `date`, `km`, `next_date`, `next_km`, `note` |
 
 Example, from an automation that runs when you fill up and enter the odometer in the app:
@@ -200,7 +205,6 @@ are grouped under "Garage".
 ## Roadmap
 
 - Cost and history per vehicle, with a list of past services
-- Logging fuel stops and consumption
 - Link to Task Board: create a task when an item becomes due
 
 ## Contributing

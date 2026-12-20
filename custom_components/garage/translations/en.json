@@ -23,6 +23,12 @@
       },
       "insurance_remaining": {
         "name": "Insurance: km remaining"
+      },
+      "fuel_consumption": {
+        "name": "Average consumption"
+      },
+      "fuel_cost": {
+        "name": "Average fuel cost"
       }
     },
     "binary_sensor": {
@@ -91,6 +97,40 @@
         "km": {
           "name": "Odometer",
           "description": "Reading on the first day of the insurance year in km."
+        }
+      }
+    },
+    "add_fuel": {
+      "name": "Add fuel stop",
+      "description": "Adds a fuel stop to the fuel log. A higher odometer reading is also taken as the current reading.",
+      "fields": {
+        "vehicle": {
+          "name": "Vehicle",
+          "description": "Name, plate or ID."
+        },
+        "date": {
+          "name": "Date",
+          "description": "Default: today."
+        },
+        "km": {
+          "name": "Odometer",
+          "description": "Reading at the fuel stop, in km."
+        },
+        "liters": {
+          "name": "Liters",
+          "description": "Amount of fuel."
+        },
+        "price": {
+          "name": "Price",
+          "description": "Total paid for this fuel stop (optional)."
+        },
+        "full": {
+          "name": "Full tank",
+          "description": "Consumption can only be worked out between two full tanks. Off = partial fill."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Optional, e.g. the station."
         }
       }
     }

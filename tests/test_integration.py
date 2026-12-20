@@ -595,3 +595,47 @@ async def test_tire_max_age_setting(hass, hass_ws_client, freezer):
     assert mgr.save_settings({"tire_max_age_years": 0}) == "invalid_tire_max_age_years"
 
     assert entry.options["tire_max_age_years"] == 8
+
+
+async def test_fuel_log_service_websocket_and_sensors(hass, hass_ws_client):
+    entry = await setup_entry(hass)
+    vid = await add_vehicle(hass, odometer=1000, fuel={"enabled": True})
+    mgr = hass.data[DOMAIN]
+    assert entity_id(hass, entry, vid, "fuel_consumption") is not None
+    assert entity_id(hass, entry, vid, "fuel_cost") is not None
+
+    await hass.services.async_call(DOMAIN, "add_fuel", {"vehicle": "Passat", "km": 1500, "liters": 40, "price": 70}, blocking=True)
+    assert mgr.vehicles[vid]["odometer"] == 1500  # höherer Stand wird übernommen
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "garage/save_fuel", "vehicle_id": vid, "date": iso(0), "km": 2000, "liters": 30, "price": 54})
+    result = await client.receive_json()
+    assert result["success"]
+    await hass.async_block_till_done()
+    assert mgr.vehicles[vid]["odometer"] == 2000
+
+    state = hass.states.get(entity_id(hass, entry, vid, "fuel_consumption"))
+    assert float(state.state) == 6.0  # 30 l auf 500 km
+    assert float(hass.states.get(entity_id(hass, entry, vid, "fuel_cost")).state) == 10.8  # 54 / 500 km
+
+    # Nachtrag mit kleinerem Kilometerstand lässt den aktuellen Stand unberührt
+    await hass.services.async_call(DOMAIN, "add_fuel", {"vehicle": "Passat", "km": 1200, "liters": 5, "full": False}, blocking=True)
+    assert mgr.vehicles[vid]["odometer"] == 2000
+    entry_id = result["result"]["id"]
+    await client.send_json({"id": 2, "type": "garage/delete_fuel", "vehicle_id": vid, "entry_id": entry_id})
+    assert (await client.receive_json())["success"]
+    assert len(mgr.vehicles[vid]["fuel_log"]) == 2
+
+    # Tankbuch überlebt das Bearbeiten des Fahrzeugs
+    mgr.save_vehicle({"name": "Passat", "est_year_km": 12000}, vid)
+    assert len(mgr.vehicles[vid]["fuel_log"]) == 2
+    assert mgr.snapshot()["vehicles"][0]["fuel"]["count"] == 2
+
+
+async def test_fuel_log_rejects_bad_input_and_stays_off_by_default(hass, hass_ws_client):
+    entry = await setup_entry(hass)
+    vid = await add_vehicle(hass)
+    assert entity_id(hass, entry, vid, "fuel_consumption") is None
+    with pytest.raises(Exception):
+        await hass.services.async_call(DOMAIN, "add_fuel", {"vehicle": "Passat", "km": 10, "liters": 0}, blocking=True)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "add_fuel", {"vehicle": "Nope", "km": 10, "liters": 5}, blocking=True)

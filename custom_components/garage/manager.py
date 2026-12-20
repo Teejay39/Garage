@@ -44,6 +44,7 @@ from .const import (
     TIRE_AGE_LEAD_DAYS,
     TIRE_LEAD_DAYS,
 )
+from .fuel import FUEL_MAX, clean_log, fuel_entry, fuel_view, sort_log
 from .i18n import build_notification, item_label, resolve_language
 from .logic import (
     add_months,
@@ -149,6 +150,8 @@ def new_vehicle() -> dict[str, Any]:
         },
         "custom": [],
         "tire_sets": [],
+        "fuel": {"enabled": False},
+        "fuel_log": [],
         "notified": {},
     }
 
@@ -179,6 +182,8 @@ def normalize(raw: dict[str, Any], existing: dict[str, Any] | None = None) -> di
         if isinstance(e, dict) and parse_date(e.get("d")) and e.get("km") is not None
     ]
     vehicle["notified"] = dict(base.get("notified") or {})
+    vehicle["fuel"] = {"enabled": _bool(section("fuel").get("enabled"), False)}
+    vehicle["fuel_log"] = clean_log(base.get("fuel_log"))
 
     tuv = section("tuv")
     vehicle["tuv"] = {
@@ -383,7 +388,8 @@ class GarageManager:
     def _structure_sig(self) -> tuple:
         return tuple(
             sorted(
-                (v["id"], v["name"], v["plate"], bool(v["insurance"]["enabled"] and v["insurance"]["limit_km"]))
+                (v["id"], v["name"], v["plate"], bool(v["insurance"]["enabled"] and v["insurance"]["limit_km"]),
+                 v["fuel"]["enabled"])
                 for v in self.vehicles.values()
             )
         )
@@ -486,6 +492,7 @@ class GarageManager:
         if existing is not None:
             vehicle["id"] = existing["id"]
             vehicle["odo_log"] = existing["odo_log"]
+            vehicle["fuel_log"] = existing["fuel_log"]
             vehicle["notified"] = existing["notified"]
         km = _num(data.get("odometer")) if "odometer" in data else None
         vehicle["odometer"] = existing["odometer"] if existing else None
@@ -599,6 +606,7 @@ class GarageManager:
             "config": {
                 k: vehicle[k] for k in ("tuv", "service", "tires", "insurance", "custom", "tire_sets")
             },
+            "fuel": fuel_view(vehicle["fuel"]["enabled"], vehicle["fuel_log"]),
         }
 
     def snapshot(self) -> dict[str, Any]:
@@ -704,6 +712,40 @@ class GarageManager:
         self.history = self.history[-HISTORY_MAX:]
         self._changed()
         return True
+
+    # ---------- Tankbuch ----------
+    async def async_save_fuel(
+        self, vehicle_id: str, data: dict[str, Any], entry_id: str | None = None
+    ) -> dict[str, Any] | None:
+        """Tankstopp anlegen oder ändern. Ein höherer Kilometerstand wird auch als aktueller Stand übernommen."""
+        vehicle = self.vehicles.get(vehicle_id)
+        if vehicle is None:
+            return None
+        log = vehicle["fuel_log"]
+        if entry_id is not None and not any(e["id"] == entry_id for e in log):
+            return None
+        given = {k: v for k, v in data.items() if v not in (None, "")}
+        entry = fuel_entry({"date": dt_util.now().date().isoformat(), **given}, entry_id)
+        if entry is None:
+            return None
+        log = [e for e in log if e["id"] != entry["id"]] + [entry]
+        vehicle["fuel_log"] = sort_log(log)[-FUEL_MAX:]
+        odometer = vehicle["odometer"]
+        if odometer is None or entry["km"] > odometer:
+            await self.async_set_odometer(vehicle_id, entry["km"])  # Nachträge mit kleinerem Stand ändern nichts
+        self._changed()
+        return entry
+
+    def delete_fuel(self, vehicle_id: str, entry_id: str) -> bool:
+        vehicle = self.vehicles.get(vehicle_id)
+        if vehicle is None or not any(e["id"] == entry_id for e in vehicle["fuel_log"]):
+            return False
+        vehicle["fuel_log"] = [e for e in vehicle["fuel_log"] if e["id"] != entry_id]
+        self._changed()
+        return True
+
+    def fuel_summary(self, vehicle: dict[str, Any]) -> dict[str, Any]:
+        return fuel_view(vehicle["fuel"]["enabled"], vehicle["fuel_log"], recent=1)
 
     # ---------- Benachrichtigungen ----------
     async def _async_notify(self, vehicle: dict[str, Any], item: dict[str, Any], kind: str) -> None:

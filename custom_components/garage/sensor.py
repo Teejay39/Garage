@@ -1,4 +1,4 @@
-"""Sensoren pro Fahrzeug: Kilometerstand, nächste Fälligkeit, Anzahl Fälligkeiten, Versicherungs-Kilometer."""
+"""Sensoren pro Fahrzeug: Kilometerstand, nächste Fälligkeit, Anzahl Fälligkeiten, Versicherungs-Kilometer, Verbrauch."""
 from __future__ import annotations
 
 from typing import Any
@@ -51,6 +51,8 @@ async def async_setup_entry(
         ]
         if vehicle["insurance"]["enabled"] and vehicle["insurance"]["limit_km"]:
             entities.append(InsuranceSensor(mgr, entry, vehicle_id))
+        if vehicle["fuel"]["enabled"]:
+            entities += [FuelConsumptionSensor(mgr, entry, vehicle_id), FuelCostSensor(mgr, entry, vehicle_id)]
     async_add_entities(entities)
 
 
@@ -182,3 +184,65 @@ class InsuranceSensor(GarageSensor):
             key: item.get(key)
             for key in ("status", "limit", "used", "projected", "exceed_date", "start_date", "end_date")
         }
+
+
+class FuelConsumptionSensor(GarageSensor):
+    """Durchschnittsverbrauch aus dem Tankbuch (Volltank-Methode)."""
+
+    key = "fuel_consumption"
+    _attr_native_unit_of_measurement = "L/100 km"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 1
+    _attr_icon = "mdi:gas-station"
+
+    def _stats(self) -> dict[str, Any] | None:
+        vehicle = self._vehicle
+        return self._mgr.fuel_summary(vehicle) if vehicle else None
+
+    @property
+    def native_value(self) -> float | None:
+        stats = self._stats()
+        return stats["avg_l_100km"] if stats else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        stats = self._stats()
+        if not stats:
+            return {}
+        last = stats["recent"][0] if stats["recent"] else None
+        return {
+            "last_l_100km": stats["last_l_100km"],
+            "km_tracked": stats["km_tracked"],
+            "total_liters": stats["total_liters"],
+            "fuel_stops": stats["count"],
+            "last_fuel_date": last["date"] if last else None,
+        }
+
+
+class FuelCostSensor(GarageSensor):
+    """Spritkosten pro 100 km aus dem Tankbuch (in der Währung von Home Assistant)."""
+
+    key = "fuel_cost"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 2
+    _attr_icon = "mdi:cash"
+
+    @property
+    def native_unit_of_measurement(self) -> str:
+        return f"{self.hass.config.currency}/100 km" if self.hass else "/100 km"
+
+    def _stats(self) -> dict[str, Any] | None:
+        vehicle = self._vehicle
+        return self._mgr.fuel_summary(vehicle) if vehicle else None
+
+    @property
+    def native_value(self) -> float | None:
+        stats = self._stats()
+        return stats["cost_100km"] if stats else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        stats = self._stats()
+        if not stats:
+            return {}
+        return {"total_cost": stats["total_cost"], "last_price_per_liter": stats["last_price_l"]}
