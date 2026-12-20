@@ -48,12 +48,14 @@ from .i18n import build_notification, item_label, resolve_language
 from .logic import (
     add_months,
     avg_km_per_day,
+    cost_summary,
     evaluate,
     insurance_change_due,
     insurance_mileage,
     log_km,
     month_end,
     parse_date,
+    parse_cost,
     parse_md,
     parse_month_end,
     roll_insurance_year,
@@ -67,7 +69,7 @@ _LOGGER = logging.getLogger(__name__)
 MAX_VEHICLES = 20
 MAX_CUSTOM = 20
 MAX_TIRE_SETS = 10
-HISTORY_MAX = 500
+HISTORY_PER_VEHICLE = 200  # Einträge pro Fahrzeug (die ältesten fallen weg)
 SEVERITY = {"overdue": 0, "soon": 1, "ok": 2, "unset": 3}
 
 
@@ -123,6 +125,36 @@ def _tire_set(raw: dict[str, Any]) -> dict[str, Any] | None:
         "made": made,
         "max_age": _num(raw.get("max_age"), 1, 15),
         "active": _bool(raw.get("active"), True),
+    }
+
+
+def history_entry(raw: dict[str, Any], existing: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """Historie-Eintrag prüfen. Alte Einträge ohne ID oder Kosten werden ergänzt."""
+    base = dict(existing or {})
+
+    def pick(key: str) -> Any:
+        return raw[key] if key in raw else base.get(key)
+
+    vehicle_id = str(base.get("vehicle") or raw.get("vehicle") or "")
+    day = _day(pick("date"))
+    if not vehicle_id or day is None:
+        return None
+    item = str(base.get("item") or raw.get("item") or "manual")
+    name = str(pick("name") or "").strip()[:60]
+    if not name:
+        if item == "manual":
+            return None
+        name = item
+    return {
+        "id": str(base.get("id") or raw.get("id") or f"h{uuid4().hex[:8]}"),
+        "at": str(base.get("at") or raw.get("at") or dt_util.now().isoformat()),
+        "vehicle": vehicle_id,
+        "item": item,
+        "name": name,
+        "km": _num(pick("km")),
+        "date": day,
+        "cost": parse_cost(pick("cost")),
+        "note": str(pick("note") or "").strip()[:200],
     }
 
 
@@ -357,7 +389,12 @@ class GarageManager:
                 vehicle["notified"] = dict(raw.get("notified") or {})
                 if vehicle["name"]:
                     self.vehicles[vehicle["id"]] = vehicle
-        self.history = [h for h in data.get("history", []) if isinstance(h, dict)][-HISTORY_MAX:]
+        self.history = []
+        for raw in data.get("history", []):
+            entry = history_entry(raw, raw) if isinstance(raw, dict) else None
+            if entry and entry["vehicle"] in self.vehicles:  # Historie gelöschter Fahrzeuge fällt weg
+                self.history.append(entry)
+        self._trim_history()
         self._structure = self._structure_sig()
 
     def _data_to_save(self) -> dict[str, Any]:
@@ -500,6 +537,7 @@ class GarageManager:
     def delete_vehicle(self, vehicle_id: str) -> bool:
         if self.vehicles.pop(vehicle_id, None) is None:
             return False
+        self.history = [h for h in self.history if h["vehicle"] != vehicle_id]
         registry = dr.async_get(self.hass)
         device = registry.async_get_device(identifiers={(DOMAIN, f"{self.entry.entry_id}_{vehicle_id}")})
         if device:
@@ -593,6 +631,7 @@ class GarageManager:
             "odometer_writable": self.entity_writable(vehicle),
             "est_year_km": vehicle["est_year_km"],
             "avg_km_month": round(avg * 30.44) if avg else None,
+            "costs": cost_summary(self.vehicle_history(vehicle["id"]), today),
             "items": items,
             "attention": len(attention),
             "worst": worst,
@@ -608,6 +647,7 @@ class GarageManager:
             "language": self._opt(CONF_LANGUAGE, DEFAULT_LANGUAGE),
             "settings": self.settings_view(),
             "version": FRONTEND_VERSION,
+            "currency": self.hass.config.currency,
         }
 
     def next_due(self, vehicle: dict[str, Any]) -> dict[str, Any] | None:
@@ -627,6 +667,7 @@ class GarageManager:
         next_date: date | None = None,
         next_km: float | None = None,
         note: str = "",
+        cost: float | None = None,
     ) -> bool:
         vehicle = self.vehicles.get(vehicle_id)
         if vehicle is None:
@@ -679,11 +720,10 @@ class GarageManager:
             name = custom["name"]
             renew(custom, True)
         vehicle["notified"].pop(item_id, None)
-        self.history.append(
-            {"at": dt_util.now().isoformat(), "vehicle": vehicle["id"], "item": item_id, "name": name,
-             "km": base_km, "date": done.isoformat(), "note": str(note)[:200]}
+        self._append_history(
+            {"vehicle": vehicle["id"], "item": item_id, "name": name, "km": base_km,
+             "date": done.isoformat(), "cost": cost, "note": note}
         )
-        self.history = self.history[-HISTORY_MAX:]
         self._changed()
         return True
 
@@ -697,11 +737,78 @@ class GarageManager:
         ins["start_pending"] = False
         vehicle["notified"].pop("ins_start", None)
         vehicle["notified"].pop("ins_km", None)  # die Laufleistung wird neu bewertet
-        self.history.append(
-            {"at": dt_util.now().isoformat(), "vehicle": vehicle["id"], "item": "ins_start", "name": "ins_start",
-             "km": round(km), "date": (ins.get("start_date") or dt_util.now().date().isoformat()), "note": str(note)[:200]}
+        self._append_history(
+            {"vehicle": vehicle["id"], "item": "ins_start", "name": "ins_start", "km": round(km),
+             "date": (ins.get("start_date") or dt_util.now().date().isoformat()), "note": note}
         )
-        self.history = self.history[-HISTORY_MAX:]
+        self._changed()
+        return True
+
+    # ---------- Historie und Kosten ----------
+    def _trim_history(self) -> None:
+        """Pro Fahrzeug nur die neuesten Einträge behalten."""
+        counts: dict[str, int] = {}
+        keep: list[dict[str, Any]] = []
+        for entry in sorted(self.history, key=lambda h: (h["date"], h["at"]), reverse=True):
+            counts[entry["vehicle"]] = counts.get(entry["vehicle"], 0) + 1
+            if counts[entry["vehicle"]] <= HISTORY_PER_VEHICLE:
+                keep.append(entry)
+        keep.reverse()
+        self.history = keep
+
+    def _append_history(self, raw: dict[str, Any]) -> dict[str, Any] | None:
+        entry = history_entry(raw)
+        if entry is not None:
+            self.history.append(entry)
+            self._trim_history()
+        return entry
+
+    def vehicle_history(self, vehicle_id: str) -> list[dict[str, Any]]:
+        """Einträge eines Fahrzeugs, neueste zuerst."""
+        entries = [h for h in self.history if h["vehicle"] == vehicle_id]
+        return sorted(entries, key=lambda h: (h["date"], h["at"]), reverse=True)
+
+    def history_view(self, vehicle_id: str) -> dict[str, Any] | None:
+        if vehicle_id not in self.vehicles:
+            return None
+        entries = self.vehicle_history(vehicle_id)
+        return {
+            "entries": entries,
+            "costs": cost_summary(entries, dt_util.now().date()),
+            "currency": self.hass.config.currency,
+        }
+
+    def costs_this_year(self, vehicle_id: str) -> float:
+        return cost_summary(self.vehicle_history(vehicle_id), dt_util.now().date())["year"]
+
+    def add_history(self, vehicle_id: str, data: dict[str, Any]) -> str | None:
+        """Freier Eintrag (z. B. Reparatur oder Reifenkauf ohne Fälligkeit)."""
+        if vehicle_id not in self.vehicles:
+            return None
+        raw = {k: data.get(k) for k in ("name", "date", "km", "cost", "note")}
+        entry = self._append_history({**raw, "vehicle": vehicle_id, "item": "manual"})
+        if entry is None:
+            return None
+        self._changed()
+        return entry["id"]
+
+    def update_history(self, entry_id: str, data: dict[str, Any]) -> bool:
+        index = next((i for i, h in enumerate(self.history) if h["id"] == entry_id), None)
+        if index is None:
+            return False
+        raw = {k: data[k] for k in ("name", "date", "km", "cost", "note") if k in data}
+        entry = history_entry(raw, self.history[index])
+        if entry is None:
+            return False
+        self.history[index] = entry
+        self._changed()
+        return True
+
+    def delete_history(self, entry_id: str) -> bool:
+        before = len(self.history)
+        self.history = [h for h in self.history if h["id"] != entry_id]
+        if len(self.history) == before:
+            return False
         self._changed()
         return True
 

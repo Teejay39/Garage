@@ -23,6 +23,9 @@
       },
       "insurance_remaining": {
         "name": "Versicherung: Kilometer übrig"
+      },
+      "costs_year": {
+        "name": "Kosten dieses Jahr"
       }
     },
     "binary_sensor": {
@@ -73,6 +76,10 @@
         "next_km": {
           "name": "Nächster Kilometerstand",
           "description": "Sonst berechnet aus dem Intervall."
+        },
+        "cost": {
+          "name": "Kosten",
+          "description": "Optional, landet mit in der Historie (Währung aus den Home-Assistant-Einstellungen)."
         },
         "note": {
           "name": "Notiz",

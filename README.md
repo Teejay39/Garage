@@ -28,9 +28,11 @@ The card and the notifications are available in **English and German**, and more
   Or type the reading into the card, or call a service from an automation
 - **Several vehicles**, each with its own people to notify
 - **Reminders** to the people of a vehicle: when something becomes due soon, when it is overdue and every 7 days after that (configurable)
+- **Costs and history:** every item you tick off is kept per vehicle, with an optional cost and note. Add your own
+  entries (repairs, a new battery, a car wash) and see what the car cost this year, in the last 12 months and in total
 - **View card:** the full overview, but read-only, for wall displays or family members who should only look
 - **Mini display:** a tiny read-only card ("1 due soon") for a header or next to other tiles
-- **Sensors** for the odometer, the next due date, the number of open items and the insurance kilometres left, plus a
+- **Sensors** for the odometer, the next due date, the number of open items, the insurance kilometres left and the costs this year, plus a
   **problem** sensor per vehicle for automations
 - **Visual card editor**, no YAML needed
 - Vehicles are stored inside Home Assistant and survive restarts
@@ -67,6 +69,20 @@ On a wide card (about 700 px and more, for example a wide section or the panel v
 Tap an item, press **Done** and confirm the date and the odometer. The next due date and kilometres are filled in from the interval, so one tap is usually enough.
 
 <p align="center"><img src="docs/images/card-done.png" alt="Ticking off a service" width="400"></p>
+
+You can also enter what it cost and a short note. Both end up in the history.
+
+### History and costs
+
+Press **History** next to a vehicle to see everything that was done, newest first, with the date, the odometer, the
+cost and the note. At the top are the costs for this year, the last 12 months and in total.
+
+- **Entry** adds something that is not a due item, for example a repair, a battery or new wiper blades.
+- Tap an entry to correct the date, the odometer, the cost or the note, or to delete it.
+- The currency is the one set in Home Assistant (**Settings → System → General**).
+- Garage keeps the newest 200 entries per vehicle. When you delete a vehicle, its history goes with it.
+
+The view card shows the history too, but read-only.
 
 ## Card options
 
@@ -170,6 +186,7 @@ For every vehicle Garage creates a device with:
 | `sensor.<vehicle>_next_due` | Days until the next item is due (negative = overdue) |
 | `sensor.<vehicle>_items_due_or_overdue` | Number of items that are soon or overdue |
 | `sensor.<vehicle>_insurance_km_remaining` | Kilometres left in the policy year (only with insurance and a limit) |
+| `sensor.<vehicle>_costs_this_year` | Sum of the costs in the history for the current calendar year, with the total and the last 12 months as attributes |
 | `binary_sensor.<vehicle>_needs_attention` | On when anything is soon or overdue |
 
 The exact IDs depend on your language and the vehicle name, check **Settings → Devices & services → Garage**.
@@ -180,7 +197,7 @@ The exact IDs depend on your language and the vehicle name, check **Settings →
 | --- | --- |
 | `garage.set_odometer` | Records the odometer of a vehicle (`vehicle`: name, plate or ID; `km`) |
 | `garage.set_insurance_start` | Confirms the odometer reading at the start of the insurance year (`vehicle`, `km`) and recalculates the annual mileage |
-| `garage.complete_item` | Marks an item as done: `item` is `TÜV`, `Service`, `Tires`, `Insurance`, the name of a tire set or of a custom item. For new tires `next_date` is the date they were made. Optional `date`, `km`, `next_date`, `next_km`, `note` |
+| `garage.complete_item` | Marks an item as done: `item` is `TÜV`, `Service`, `Tires`, `Insurance`, the name of a tire set or of a custom item. For new tires `next_date` is the date they were made. Optional `date`, `km`, `next_date`, `next_km`, `cost`, `note` |
 
 Example, from an automation that runs when you fill up and enter the odometer in the app:
 
@@ -199,7 +216,6 @@ are grouped under "Garage".
 
 ## Roadmap
 
-- Cost and history per vehicle, with a list of past services
 - Logging fuel stops and consumption
 - Link to Task Board: create a task when an item becomes due
 
