@@ -26,6 +26,12 @@
       },
       "costs_year": {
         "name": "Kosten dieses Jahr"
+      },
+      "fuel_consumption": {
+        "name": "Ø Verbrauch"
+      },
+      "fuel_cost": {
+        "name": "Ø Spritkosten"
       }
     },
     "binary_sensor": {
@@ -98,6 +104,40 @@
         "km": {
           "name": "Kilometerstand",
           "description": "Stand am ersten Tag des Versicherungsjahres in km."
+        }
+      }
+    },
+    "add_fuel": {
+      "name": "Tanken eintragen",
+      "description": "Trägt einen Tankstopp ins Tankbuch ein. Ein höherer Kilometerstand wird gleich als aktueller Stand übernommen.",
+      "fields": {
+        "vehicle": {
+          "name": "Fahrzeug",
+          "description": "Name, Kennzeichen oder ID."
+        },
+        "date": {
+          "name": "Datum",
+          "description": "Standard: heute."
+        },
+        "km": {
+          "name": "Kilometerstand",
+          "description": "Stand beim Tanken in km."
+        },
+        "liters": {
+          "name": "Liter",
+          "description": "Getankte Menge."
+        },
+        "price": {
+          "name": "Preis",
+          "description": "Gesamtbetrag für diesen Tankstopp (optional)."
+        },
+        "full": {
+          "name": "Vollgetankt",
+          "description": "Nur zwischen zwei Volltankungen lässt sich der Verbrauch berechnen. Aus = Teilbetankung."
+        },
+        "note": {
+          "name": "Notiz",
+          "description": "Optional, z. B. die Tankstelle."
         }
       }
     }

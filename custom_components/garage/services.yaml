@@ -73,3 +73,47 @@ complete_item:
     note:
       selector:
         text:
+add_fuel:
+  fields:
+    vehicle:
+      required: true
+      example: Passat
+      selector:
+        text:
+    date:
+      selector:
+        date:
+    km:
+      required: true
+      example: 128400
+      selector:
+        number:
+          min: 0
+          max: 10000000
+          mode: box
+          unit_of_measurement: km
+    liters:
+      required: true
+      example: 42.5
+      selector:
+        number:
+          min: 0.01
+          max: 1000
+          step: 0.01
+          mode: box
+          unit_of_measurement: L
+    price:
+      example: 74.30
+      selector:
+        number:
+          min: 0
+          max: 100000
+          step: 0.01
+          mode: box
+    full:
+      default: true
+      selector:
+        boolean:
+    note:
+      selector:
+        text:

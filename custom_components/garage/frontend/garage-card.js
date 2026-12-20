@@ -1,7 +1,7 @@
 /* Garage – Dashboard-Karte für Home Assistant (ohne externe Abhängigkeiten) */
 
 /* Muss zu FRONTEND_VERSION in const.py passen: damit erkennt die Karte, dass der Browser eine alte Version geladen hat */
-const CARD_VERSION = "0.5.0";
+const CARD_VERSION = "0.6.1";
 
 /* ===================== Texte =====================
    Die Texte liegen in translations/<sprache>.json (de.json, en.json, ...). */
@@ -124,6 +124,20 @@ const FIXED_ORDER = { ins_start: 0, tuv: 1, service: 2, ins_km: 3, ins_change: 4
 const CARD_DEFAULTS = { title: "", vehicle: "", show_add: true };
 const BADGE_DEFAULTS = { vehicle: "", icon: "mdi:car-wrench", show_next: true };
 
+/* Foto verkleinern (lange Seite höchstens 1600 px, JPEG): Belege sind danach meist unter 500 KB */
+const shrinkImage = async (file) => {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const out = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+    return out || file;
+  } catch (e) { return file; }
+};
+
 /* ===================== Stil ===================== */
 const STYLE = `
   :host { display: block; }
@@ -204,6 +218,12 @@ const STYLE = `
   .who { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
   .chip[aria-pressed="true"] { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
   .custom { margin: 0 0 10px; padding: 10px; border: 1px solid var(--divider-color); border-radius: 8px; }
+  .fuel .stats { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 10px; font-size: 0.85rem; color: var(--secondary-text-color); }
+  .fuel .stats b { font-weight: 500; color: var(--primary-text-color); }
+  .fuel .stop { margin: 0 0 8px; }
+  .fuel .stop .line { margin-bottom: 0; }
+  .fuel .stop .sub { margin-top: 1px; }
+  .fuel > .btn { margin: 2px 0 10px; }
   .err { margin: 0 0 8px; color: var(--error-color, #db4437); font-size: 0.85rem; }
   .badge { --c: var(--success-color, #43a047); display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; padding: 10px 12px; border: 0; background: none; font: inherit; text-align: left; color: var(--primary-text-color); }
   button.badge { cursor: pointer; }
@@ -245,6 +265,11 @@ class GarageBase extends HTMLElement {
   }
   _fmtNum(n) { return Math.round(n).toLocaleString(this._locale()); }
   _km(n) { return `${this._fmtNum(n)} km`; }
+  _dec(n, digits) { return Number(n).toLocaleString(this._locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits }); }
+  _fuelMoney(n, digits = 2) {
+    const currency = this._data?.currency || this._hass?.config?.currency || "EUR";
+    try { return Number(n).toLocaleString(this._locale(), { style: "currency", currency, minimumFractionDigits: digits, maximumFractionDigits: digits }); } catch (e) { return `${this._dec(n, digits)} ${currency}`; }
+  }
   _costLabel(currency) {
     const cur = currency || this._data?.currency;
     let sym = cur || "";
@@ -442,7 +467,7 @@ class GarageCard extends GarageBase {
     this._render();
   }
 
-  _busy() { return Boolean(this._ui.km || this._ui.form || this._ui.edit || this._ui.settings || this._ui.hform); }
+  _busy() { return Boolean(this._ui.km || this._ui.form || this._ui.edit || this._ui.settings || this._ui.hform || this._ui.fuel); }
   _setUi(patch) {
     this._ui = { ...this._ui, ...patch };
     if (!this._busy() && this._pending) this._pending = false;
@@ -534,6 +559,7 @@ class GarageCard extends GarageBase {
         h("div", { class: "ghead" }, h("ha-icon", { icon: "mdi:tire" }), h("span", { text: this._t("group_tires") })),
         ...rows(tires)));
     }
+    if (v.fuel?.enabled && this._data?.settings?.show_fuel !== false) nodes.push(this._fuelBlock(v));
     if (this._flash === v.id) nodes.push(h("p", { class: "err", role: "alert", text: this._t("save_failed") }));
     return h("section", { class: "veh" }, nodes);
   }
@@ -574,6 +600,130 @@ class GarageCard extends GarageBase {
     }
     const hint = item.kind === "ins_km" && item.status !== "unset" ? h("p", { text: this._t("ins_hint") }) : null;
     return h("div", { class: "panel" }, hint, h("div", { class: "actions" }, actions));
+  }
+
+  /* ---------- Tankbuch ---------- */
+  _fuelBlock(v) {
+    const fuel = v.fuel;
+    const stats = [];
+    if (fuel.avg_l_100km != null) stats.push(h("span", {}, this._t("fuel_avg") + " ", h("b", { text: this._t("fuel_l100", { n: this._dec(fuel.avg_l_100km, 1) }) })));
+    if (fuel.last_l_100km != null) stats.push(h("span", { text: this._t("fuel_last", { value: this._t("fuel_l100", { n: this._dec(fuel.last_l_100km, 1) }) }) }));
+    if (fuel.cost_100km != null) stats.push(h("span", { text: this._t("fuel_cost", { value: this._fuelMoney(fuel.cost_100km) }) }));
+    const nodes = [h("div", { class: "ghead" }, h("ha-icon", { icon: "mdi:gas-station" }), h("span", { text: this._t("group_fuel") }))];
+    if (stats.length) nodes.push(h("div", { class: "stats" }, stats));
+    else nodes.push(h("p", { class: "hint", style: "margin:0 0 10px", text: this._t(fuel.count ? "fuel_need_more" : "fuel_empty") }));
+    const open = this._ui.fuel;
+    if (!this._ro && open === `${v.id}:new`) nodes.push(this._fuelForm(v, null));
+    else if (!this._ro && !open) {
+      nodes.push(h("button", { type: "button", class: "btn", onclick: () => this._setUi({ fuel: `${v.id}:new`, km: null, form: null, open: null }) }, this._t("fuel_add")));
+    }
+    for (const e of fuel.recent || []) {
+      const main = [this._t("fuel_liters", { n: this._dec(e.liters, 2) }), e.price != null ? this._fuelMoney(e.price) : ""].filter(Boolean).join(" · ");
+      const sub = [
+        this._km(e.km),
+        e.l_100km != null ? this._t("fuel_l100", { n: this._dec(e.l_100km, 1) }) : "",
+        e.price_l != null ? this._t("fuel_per_l", { value: this._fuelMoney(e.price_l, 3) }) : "",
+        e.full ? "" : this._t("fuel_partial"),
+        e.note,
+      ].filter(Boolean).join(" · ");
+      const inner = [
+        h("span", { class: "line" }, h("span", { class: "lbl", text: this._fmtDate(e.date) }), h("span", { class: "val", text: main })),
+        h("span", { class: "sub", text: sub }),
+      ];
+      if (this._ro) { nodes.push(h("div", { class: "item ro stop" }, inner)); continue; }
+      const key = `${v.id}:${e.id}`;
+      nodes.push(h("button", { type: "button", class: "item stop", "aria-expanded": String(open === key),
+        onclick: () => this._setUi({ fuel: open === key ? null : key, km: null, form: null, open: null }) }, inner));
+      if (open === key) nodes.push(this._fuelForm(v, e));
+    }
+    if (fuel.count > (fuel.recent || []).length) nodes.push(h("p", { class: "hint", style: "margin:0 0 10px", text: this._t("fuel_more", { n: fuel.count }) }));
+    return h("div", { class: "group fuel" }, nodes);
+  }
+
+  _fuelForm(v, entry) {
+    const num = (value, step) => h("input", { type: "number", min: "0", step, inputMode: "decimal", value: value ?? "" });
+    const date = h("input", { type: "date", value: entry?.date || todayStr() });
+    const km = num(entry ? entry.km : v.odometer, "1");
+    const liters = num(entry?.liters, "0.01");
+    const price = num(entry?.price, "0.01");
+    const full = h("input", { type: "checkbox", checked: entry ? entry.full : true });
+    const note = h("input", { type: "text", maxLength: 200, value: entry?.note || "" });
+    const perL = h("p", { class: "hint", style: "margin:-6px 0 10px" });
+    const updatePerL = () => {
+      const l = Number(liters.value), p = Number(price.value);
+      perL.textContent = liters.value !== "" && price.value !== "" && l > 0 ? this._t("fuel_per_l", { value: this._fuelMoney(p / l, 3) }) : "";
+    };
+    liters.addEventListener("input", updatePerL);
+    price.addEventListener("input", updatePerL);
+    updatePerL();
+    const error = h("p", { class: "err", role: "alert", hidden: true });
+    const fail = (key) => { error.textContent = this._t(key); error.hidden = false; };
+    const close = () => this._setUi({ fuel: null });
+    // Beleg (PDF) einlesen: füllt nur das Formular vor, gespeichert wird erst mit "Speichern"
+    const receiptInfo = h("p", { class: "hint", style: "margin:-6px 0 10px", hidden: true });
+    const picker = h("input", { type: "file", accept: "application/pdf,.pdf,image/jpeg,image/png", hidden: true });
+    picker.addEventListener("change", async () => {
+      const file = picker.files?.[0];
+      picker.value = "";
+      if (!file) return;
+      error.hidden = true;
+      receiptInfo.hidden = false;
+      receiptInfo.textContent = this._t(this._data?.settings?.receipt_ai && file.type.startsWith("image/") ? "fuel_receipt_reading_ai" : "fuel_receipt_reading");
+      try {
+        // Fotos vom Handy sind groß: vor dem Senden verkleinern (reicht zum Lesen und spart Datenmenge)
+        const blob = file.type.startsWith("image/") ? await shrinkImage(file) : file;
+        if (blob.size > 2_500_000) { receiptInfo.hidden = true; return fail("fuel_receipt_failed"); }
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let bin = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        const r = await this._call({ type: "garage/parse_receipt", filename: file.name, data: btoa(bin) });
+        const got = [];
+        if (r.date) { date.value = r.date; got.push(this._t("fuel_f_date_short")); }
+        if (r.liters != null) { liters.value = r.liters; got.push(this._t("fuel_f_liters")); }
+        if (r.price != null) { price.value = r.price; got.push(this._t("fuel_f_price_short")); }
+        updatePerL();
+        const missing = r.liters == null || r.price == null;
+        const why = r.ai_failed ? "fuel_receipt_ai_failed" : r.image_only ? (this._data?.settings?.receipt_ai ? "fuel_receipt_none" : "fuel_receipt_image") : "fuel_receipt_partial";
+        receiptInfo.textContent = got.length
+          ? this._t(r.source === "ai" ? "fuel_receipt_ok_ai" : "fuel_receipt_ok", { fields: got.join(", ") }) + (missing ? " " + this._t(why) : "")
+          : this._t(why === "fuel_receipt_partial" ? "fuel_receipt_none" : why);
+        if (r.liters != null) liters.focus(); else if (r.date) liters.focus();
+      } catch (e) { receiptInfo.hidden = true; fail("fuel_receipt_failed"); }
+    });
+    const save = async () => {
+      if (km.value === "" || !(Number(km.value) >= 0)) { km.focus(); return fail("fuel_need_km"); }
+      if (!(Number(liters.value) > 0)) { liters.focus(); return fail("fuel_need_liters"); }
+      const msg = {
+        type: "garage/save_fuel", vehicle_id: v.id, date: date.value || undefined,
+        km: Number(km.value), liters: Number(liters.value), price: price.value !== "" ? Number(price.value) : undefined,
+        full: full.checked, note: note.value.trim(),
+      };
+      if (entry) msg.entry_id = entry.id;
+      try { await this._call(msg); this._flash = ""; close(); } catch (e) { fail("save_failed"); }
+    };
+    const remove = async () => {
+      if (!window.confirm(this._t("fuel_delete_confirm", { date: this._fmtDate(entry.date) }))) return;
+      try { await this._call({ type: "garage/delete_fuel", vehicle_id: v.id, entry_id: entry.id }); close(); } catch (e) { fail("save_failed"); }
+    };
+    for (const el of [km, liters, price, note]) el.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); if (e.key === "Escape") close(); });
+    if (!entry) setTimeout(() => liters.focus(), 0);
+    const field = (label, el) => h("label", { class: "fld" }, h("span", { text: label }), el);
+    return h("div", { class: "panel" },
+      entry ? null : h("div", { class: "actions", style: "margin:0 0 10px" },
+        h("button", { type: "button", class: "btn", onclick: () => picker.click() }, h("ha-icon", { icon: "mdi:file-pdf-box", style: "--mdc-icon-size:18px;margin-right:4px" }), this._t("fuel_receipt_btn")),
+        picker),
+      entry ? null : receiptInfo,
+      h("div", { class: "two" }, field(this._t("fuel_date"), date), field(this._t("odometer_now"), km)),
+      h("div", { class: "two" }, field(this._t("fuel_f_liters"), liters), field(this._t("fuel_f_price"), price)),
+      perL,
+      h("label", { class: "chk" }, full, this._t("fuel_f_full")),
+      h("p", { class: "hint", text: this._t("fuel_full_hint") }),
+      field(this._t("fuel_f_note"), note),
+      error,
+      h("div", { class: "actions" },
+        h("button", { type: "button", class: "btn primary", text: this._t("save"), onclick: save }),
+        h("button", { type: "button", class: "btn", text: this._t("cancel"), onclick: close }),
+        entry ? h("button", { type: "button", class: "btn danger", text: this._t("delete"), onclick: remove }) : null));
   }
 
   /* ---------- Kilometerstand ---------- */
@@ -839,6 +989,12 @@ class GarageCard extends GarageBase {
   }
 
   /* ---------- Einstellungen ---------- */
+  _aiEntities(current) {
+    const ids = Object.keys(this._hass?.states || {}).filter((id) => id.startsWith("ai_task."));
+    if (current && !ids.includes(current)) ids.push(current);
+    return ids.sort();
+  }
+
   _notifyServices(current) {
     const hidden = new Set(["send_message", "persistent_notification"]);
     const names = Object.keys(this._hass?.services?.notify || {}).filter((n) => !hidden.has(n));
@@ -892,6 +1048,16 @@ class GarageCard extends GarageBase {
         h("input", { type: "checkbox", checked: draft.sort_by_due !== false, onchange: (e) => { draft.sort_by_due = e.target.checked; } }),
         this._t("set_sort")),
       h("p", { class: "hint", text: this._t("set_sort_hint") }),
+      h("label", { class: "chk" },
+        h("input", { type: "checkbox", checked: draft.show_fuel !== false, onchange: (e) => { draft.show_fuel = e.target.checked; } }),
+        this._t("set_fuel")),
+      h("p", { class: "hint", text: this._t("set_fuel_hint") }),
+      h("label", { class: "fld" }, h("span", { text: this._t("set_receipt_ai") }),
+        h("select", { onchange: (e) => { draft.receipt_ai = e.target.value; } },
+          h("option", { value: "", text: this._t("set_receipt_ai_off"), selected: !draft.receipt_ai },
+          ),
+          this._aiEntities(draft.receipt_ai).map((id) => h("option", { value: id, text: this._hass.states[id]?.attributes?.friendly_name ? `${this._hass.states[id].attributes.friendly_name} (${id})` : id, selected: id === draft.receipt_ai })))),
+      h("p", { class: "hint", text: this._t("set_receipt_ai_hint") }),
       h("details", { open: true }, h("summary", { text: this._t("sec_reminders" ) }),
         h("label", { class: "fld" }, h("span", { text: this._t("set_time") }),
           h("input", { type: "time", value: draft.reminder_time || "09:00", onchange: (e) => { if (e.target.value) draft.reminder_time = e.target.value; } })),
@@ -917,7 +1083,7 @@ class GarageCard extends GarageBase {
           service: { enabled: true, due_date: "", due_km: "", interval_months: 12, interval_km: 15000 },
           tires: { enabled: false, current: "summer" },
           insurance: { enabled: false, limit_km: "", start_date: "", start_km: "", cancel_md: "11-30", track_change: true },
-          custom: [], tire_sets: [],
+          custom: [], tire_sets: [], fuel: { enabled: false },
         }
       : {
           name: v.name, plate: v.plate, persons: [...v.persons], odometer: v.odometer ?? "", odometer_entity: v.odometer_entity,
@@ -925,6 +1091,7 @@ class GarageCard extends GarageBase {
           tuv: { ...v.config.tuv }, service: { ...v.config.service }, tires: { ...v.config.tires },
           insurance: { ...v.config.insurance }, custom: v.config.custom.map((c) => ({ ...c })),
           tire_sets: (v.config.tire_sets || []).map((t) => ({ ...t })),
+          fuel: { enabled: Boolean(v.fuel?.enabled) },
         };
     for (const group of [draft.tuv, draft.service, draft.insurance]) {
       for (const k of Object.keys(group)) if (group[k] === null) group[k] = "";
@@ -1055,6 +1222,7 @@ class GarageCard extends GarageBase {
         check(draft.insurance, "track_change", this._t("f_ins_track"))),
       section(this._t("sec_tire_sets"), setsBox),
       section(this._t("sec_custom"), customBox),
+      this._data?.settings?.show_fuel === false ? null : section(this._t("sec_fuel"), check(draft.fuel, "enabled", this._t("f_fuel_enabled")), h("p", { class: "hint", text: this._t("f_fuel_hint") })),
       error,
       h("div", { class: "actions", style: "display:flex;flex-wrap:wrap;gap:8px;margin-top:8px" },
         h("button", { type: "button", class: "btn primary", text: this._t("save"), onclick: save }),

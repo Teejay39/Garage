@@ -26,6 +26,10 @@ The card and the notifications are available in **English and German**, and more
   kilometre-based item is due, so "service in 1,000 km" becomes "soon" at the right time
 - **Odometer from a helper:** point a vehicle at an `input_number` or a distance sensor and Garage follows it.
   Or type the reading into the card, or call a service from an automation
+- **Fuel log** (optional, per vehicle): log each fuel stop with odometer, liters and price. Garage works out the consumption
+  from one full tank to the next (l/100 km, last stop and average) and the fuel cost per 100 km. The odometer is updated too
+- **Fuel receipts:** in the form for a new fuel stop, **Read receipt (PDF or photo)** fills in date, liters and total price from the receipt
+  of a fuel app (tested with PACE Drive and Tankstar). Text PDFs work offline, pictures need text recognition or, optionally, your own AI integration. You check it and save, nothing is stored without that. See [Fuel receipts](#fuel-receipts)
 - **Several vehicles**, each with its own people to notify
 - **Reminders** to the people of a vehicle: when something becomes due soon, when it is overdue and every 7 days after that (configurable)
 - **Costs and history:** every item you tick off is kept per vehicle, with an optional cost and note. Add your own
@@ -186,6 +190,8 @@ For every vehicle Garage creates a device with:
 | `sensor.<vehicle>_next_due` | Days until the next item is due (negative = overdue) |
 | `sensor.<vehicle>_items_due_or_overdue` | Number of items that are soon or overdue |
 | `sensor.<vehicle>_insurance_km_remaining` | Kilometres left in the policy year (only with insurance and a limit) |
+| `sensor.<vehicle>_average_consumption` | Average consumption in l/100 km (only with the fuel log switched on) |
+| `sensor.<vehicle>_average_fuel_cost` | Fuel cost per 100 km, in your Home Assistant currency (only with the fuel log switched on) |
 | `sensor.<vehicle>_costs_this_year` | Sum of the costs in the history for the current calendar year, with the total and the last 12 months as attributes |
 | `binary_sensor.<vehicle>_needs_attention` | On when anything is soon or overdue |
 
@@ -208,6 +214,35 @@ data:
   km: "{{ states('input_number.passat_km') | int }}"
 ```
 
+## Fuel receipts
+
+Open **Add fuel stop** in the fuel log and tap **Read receipt (PDF or photo)**. Garage reads the file on your Home Assistant,
+fills in **date, liters and total price** and leaves the rest to you: the odometer is not on the receipt, so it keeps the current
+reading until you change it. Nothing is saved until you tap **Save**, and the file itself is not kept.
+
+How a receipt is read, in this order:
+
+1. **Text in the PDF.** Works offline and covers most fuel apps (tested with PACE Drive). It looks for the date, "Menge … L" / "… Liter"
+   and "Gesamt / Total … EUR".
+2. **Text recognition on your server (optional).** If the Python package `rapidocr-onnxruntime` is installed in the Home Assistant
+   environment (about 90 MB), pictures are read locally. Garage does not install it, because it does not exist for every platform
+   (not for Home Assistant OS, for example).
+3. **Your AI integration (optional, off by default).** In the cog menu, under **Read receipts with AI**, pick an *AI Task* entity of Home
+   Assistant (for example from Google Gemini, OpenAI, Anthropic or a local Ollama). Receipts that are only a picture are then
+   read by it. **The picture of the receipt goes to the provider of that integration**, and AI can misread, so check the values.
+   Needs an entity that supports attachments.
+4. **Otherwise** the date is taken from the file name (for example `..._16_12_2026_...pdf` or `IMG_20261216_...jpg`) and you type liters and price.
+
+Photos (JPG and PNG) are shrunk in the browser before they are sent. They are always a "picture", so they need step 2 or 3.
+
+| Receipt | Result |
+| --- | --- |
+| PACE Drive (PDF with text) | date, liters, total price (step 1) |
+| Tankstar (the PDF is only a picture) | all three with step 2 or 3, otherwise the date from the file name |
+| Other apps | date, liters and total if the PDF contains text like the above |
+
+Garage needs the small package `pypdf`, which Home Assistant installs by itself.
+
 ## Events and notifications
 
 Every reminder fires the event `garage_reminder` with `vehicle`, `item`, `kind` (`soon` or `overdue`) and the texts,
@@ -216,7 +251,6 @@ are grouped under "Garage".
 
 ## Roadmap
 
-- Logging fuel stops and consumption
 - Link to Task Board: create a task when an item becomes due
 
 ## Contributing

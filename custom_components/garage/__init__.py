@@ -164,6 +164,80 @@ async def ws_complete(hass, connection, msg):
         connection.send_error(msg["id"], "not_found", "Vehicle or item not found")
 
 
+FUEL_FIELDS = {
+    vol.Optional("date"): DATE,
+    vol.Required("km"): vol.All(vol.Coerce(float), vol.Range(min=0, max=10_000_000)),
+    vol.Required("liters"): vol.All(vol.Coerce(float), vol.Range(min=0.01, max=1000)),
+    vol.Optional("price"): vol.Any(None, "", vol.All(vol.Coerce(float), vol.Range(min=0, max=100_000))),
+    vol.Optional("full", default=True): cv.boolean,
+    vol.Optional("note", default=""): vol.All(cv.string, vol.Length(max=200)),
+}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "garage/save_fuel",
+        vol.Required("vehicle_id"): cv.string,
+        vol.Optional("entry_id"): cv.string,
+        **FUEL_FIELDS,
+    }
+)
+@websocket_api.async_response
+async def ws_save_fuel(hass, connection, msg):
+    data = {k: msg.get(k) for k in ("date", "km", "liters", "price", "full", "note")}
+    entry = await _manager(hass).async_save_fuel(msg["vehicle_id"], data, msg.get("entry_id"))
+    if entry:
+        connection.send_result(msg["id"], entry)
+    else:
+        connection.send_error(msg["id"], "invalid", "Vehicle or fuel entry not found, or invalid values")
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "garage/parse_receipt",
+        vol.Required("filename"): vol.All(cv.string, vol.Length(max=200)),
+        vol.Required("data"): cv.string,  # PDF als Base64
+    }
+)
+@websocket_api.async_response
+async def ws_parse_receipt(hass, connection, msg):
+    """Beleg lesen und die gefundenen Werte zurückgeben. Gespeichert wird nichts, die Karte füllt nur das Formular."""
+    import base64
+    import binascii
+
+    from .receipt import ai_extract, read_receipt
+
+    try:
+        raw = base64.b64decode(msg["data"], validate=True)
+        result = await hass.async_add_executor_job(read_receipt, raw, msg["filename"])
+    except Exception:  # noqa: BLE001  (kein Beleg, defekte Datei, zu groß)
+        connection.send_error(msg["id"], "invalid_receipt", "Not a readable receipt")
+        return
+    images = result.pop("images", [])
+    entity = _manager(hass).receipt_ai_entity
+    if images and entity:  # Bild-Beleg ohne Texterkennung: die KI des Nutzers fragen (nur wenn eingeschaltet)
+        found = await ai_extract(hass, entity, images)
+        if found:
+            result.update({k: v for k, v in found.items() if k not in result or k in ("liters", "price")})
+            result["source"] = "ai"
+        else:
+            result["ai_failed"] = True
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "garage/delete_fuel",
+        vol.Required("vehicle_id"): cv.string,
+        vol.Required("entry_id"): cv.string,
+    }
+)
+@callback
+def ws_delete_fuel(hass, connection, msg):
+    if _manager(hass).delete_fuel(msg["vehicle_id"], msg["entry_id"]):
+        connection.send_result(msg["id"])
+    else:
+        connection.send_error(msg["id"], "not_found", "Vehicle or fuel entry not found")
 HISTORY_FIELDS = {
     vol.Optional("name"): vol.All(cv.string, vol.Length(max=60)),
     vol.Optional("date"): DATE,
@@ -236,6 +310,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     for command in (
         ws_subscribe, ws_save_vehicle, ws_delete_vehicle, ws_save_settings, ws_set_odometer,
         ws_set_insurance_start, ws_complete, ws_history, ws_add_history, ws_update_history, ws_delete_history,
+        ws_save_fuel, ws_delete_fuel, ws_parse_receipt,
     ):
         websocket_api.async_register_command(hass, command)
 
@@ -322,6 +397,31 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 vol.Optional("next_km"): vol.All(vol.Coerce(float), vol.Range(min=0)),
                 vol.Optional("cost"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1_000_000)),
                 vol.Optional("note", default=""): NOTE,
+            }
+        ),
+    )
+
+    async def handle_add_fuel(call: ServiceCall) -> None:
+        vehicle = find(call)
+        data = {k: call.data.get(k) for k in ("date", "km", "liters", "price", "full", "note")}
+        if data["date"] is not None:
+            data["date"] = data["date"].isoformat()
+        if not await _manager(hass).async_save_fuel(vehicle["id"], data):
+            raise ServiceValidationError("Tankstopp konnte nicht eingetragen werden.")
+
+    hass.services.async_register(
+        DOMAIN,
+        "add_fuel",
+        handle_add_fuel,
+        schema=vol.Schema(
+            {
+                vol.Required("vehicle"): cv.string,
+                vol.Optional("date"): cv.date,
+                vol.Required("km"): vol.All(vol.Coerce(float), vol.Range(min=0, max=10_000_000)),
+                vol.Required("liters"): vol.All(vol.Coerce(float), vol.Range(min=0.01, max=1000)),
+                vol.Optional("price"): vol.All(vol.Coerce(float), vol.Range(min=0, max=100_000)),
+                vol.Optional("full", default=True): cv.boolean,
+                vol.Optional("note", default=""): vol.All(cv.string, vol.Length(max=200)),
             }
         ),
     )

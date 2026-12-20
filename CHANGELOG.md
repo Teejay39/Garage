@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.1
+
+- **New:** **Photos of receipts** (JPG, PNG) can be read like PDFs. The card shrinks them before sending.
+- **New:** Setting **Read receipts with AI** in the cog menu (off by default). Pick an *AI Task* entity of Home Assistant and receipts that are only a picture, such as Tankstar, are read by it. The picture goes to the provider of that integration.
+
+## 0.6.0
+
+- **New:** **Fuel log** per vehicle, switched on under *Edit → Fuel log*. The card gets a "Fuel log" section with the average and the last consumption, the cost per 100 km, the latest fuel stops and a button **Add fuel stop** (date, odometer, liters, total price, full tank yes/no, note). Tap a stop to change or delete it.
+- **New:** Consumption is worked out from one full tank to the next. Partial fills in between count towards the next full tank, so forgetting a full tank only skews one interval.
+- **New:** Service `garage.add_fuel` and the sensors **Average consumption** (l/100 km) and **Average fuel cost** (per 100 km) for vehicles with the fuel log on.
+- **New:** Setting **Show fuel log** in the cog menu. Off hides the fuel log on all cards and in the vehicle editor (entries are kept).
+- **New:** **Read receipt (PDF)** in the form for a new fuel stop (tested with PACE Drive and Tankstar). Date, liters and total price are filled in for you to check. Picture-only receipts need the optional text recognition (`rapidocr-onnxruntime`), otherwise only the date from the file name is used. Adds the requirement `pypdf`, and the WebSocket command `garage/parse_receipt`.
+- **Changed:** A fuel stop with a higher odometer reading also updates the odometer (and so the forecast). A back-dated stop with a lower reading leaves it alone.
+- **Changed:** English and German texts for all of the above. The read-only view card shows the fuel log too, without the buttons.
+
 ## 0.5.0
 
 - **New:** **History** per vehicle. The card has a History button next to each vehicle: everything that was ticked off, newest first, with date, odometer, cost and note. Entries can be corrected or deleted, and **Entry** adds things that are not a due item (a repair, a battery, a car wash).

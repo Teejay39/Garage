@@ -4,3 +4,4 @@
 # the garage integration depends on frontend. Update both pins together.
 pytest-homeassistant-custom-component==0.13.316
 home-assistant-frontend==20260128.6
+pypdf>=4.0.0
