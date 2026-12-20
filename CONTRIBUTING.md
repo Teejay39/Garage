@@ -28,5 +28,5 @@ Please open an issue. The Home Assistant version, the Garage version and the log
 - The integration is plain Python in `custom_components/garage/`, the card is one dependency-free JavaScript file.
 - The date and kilometre logic is in `logic.py` and does not import Home Assistant, so it is easy to test.
 - Keep the changes small and focused, and mention them in `CHANGELOG.md`.
-- Run the tests: `pip install pytest pytest-homeassistant-custom-component`, then `pytest`.
-- The GitHub workflow `Validate` (hassfest and HACS) must pass.
+- Run the tests: `pip install -r requirements_test.txt`, then `pytest`. The workflow runs them on every push and pull request.
+- The GitHub workflow `Validate` (hassfest, HACS and tests) must pass.
