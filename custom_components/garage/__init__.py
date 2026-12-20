@@ -205,17 +205,23 @@ async def ws_parse_receipt(hass, connection, msg):
     import base64
     import binascii
 
-    from .receipt import read_receipt
+    from .receipt import ai_extract, read_receipt
 
     try:
         raw = base64.b64decode(msg["data"], validate=True)
         result = await hass.async_add_executor_job(read_receipt, raw, msg["filename"])
-    except (binascii.Error, ValueError):
-        connection.send_error(msg["id"], "invalid_receipt", "Not a readable PDF")
+    except Exception:  # noqa: BLE001  (kein Beleg, defekte Datei, zu groß)
+        connection.send_error(msg["id"], "invalid_receipt", "Not a readable receipt")
         return
-    except Exception:  # noqa: BLE001  (defektes PDF)
-        connection.send_error(msg["id"], "invalid_receipt", "Not a readable PDF")
-        return
+    images = result.pop("images", [])
+    entity = _manager(hass).receipt_ai_entity
+    if images and entity:  # Bild-Beleg ohne Texterkennung: die KI des Nutzers fragen (nur wenn eingeschaltet)
+        found = await ai_extract(hass, entity, images)
+        if found:
+            result.update({k: v for k, v in found.items() if k not in result or k in ("liters", "price")})
+            result["source"] = "ai"
+        else:
+            result["ai_failed"] = True
     connection.send_result(msg["id"], result)
 
 

@@ -23,6 +23,7 @@ from .const import (
     CONF_OVERDUE_REPEAT,
     CONF_REMINDER_TIME,
     CONF_SUMMER_FROM,
+    CONF_RECEIPT_AI,
     CONF_SHOW_FUEL,
     CONF_SORT_DUE,
     CONF_TIRE_MAX_AGE,
@@ -324,6 +325,7 @@ class GarageManager:
             "tire_max_age_years": self.tire_max_age,
             "sort_by_due": bool(self._opt(CONF_SORT_DUE, DEFAULT_SORT_DUE)),
             "show_fuel": bool(self._opt(CONF_SHOW_FUEL, DEFAULT_SHOW_FUEL)),
+            "receipt_ai": str(self._opt(CONF_RECEIPT_AI, "") or ""),
             "winter_from": f"{self.winter_md[0]:02d}-{self.winter_md[1]:02d}",
             "summer_from": f"{self.summer_md[0]:02d}-{self.summer_md[1]:02d}",
             "notify": dict(self._opt(CONF_NOTIFY, {})),
@@ -362,6 +364,12 @@ class GarageManager:
             if not isinstance(data["show_fuel"], bool):
                 return "invalid_show_fuel"
             options[CONF_SHOW_FUEL] = data["show_fuel"]
+
+        if "receipt_ai" in data:
+            entity = str(data["receipt_ai"] or "").strip()
+            if entity and not entity.startswith("ai_task."):
+                return "invalid_receipt_ai"
+            options[CONF_RECEIPT_AI] = entity
 
         if "reminder_time" in data:
             parsed = dt_util.parse_time(str(data["reminder_time"]))
@@ -827,6 +835,10 @@ class GarageManager:
             return False
         self._changed()
         return True
+
+    @property
+    def receipt_ai_entity(self) -> str:
+        return str(self._opt(CONF_RECEIPT_AI, "") or "")
 
     # ---------- Tankbuch ----------
     async def async_save_fuel(

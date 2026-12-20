@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- **New:** **Photos of receipts** (JPG, PNG) can be read like PDFs. The card shrinks them before sending.
+- **New:** Setting **Read receipts with AI** in the cog menu (off by default). Pick an *AI Task* entity of Home Assistant and receipts that are only a picture, such as Tankstar, are read by it. The picture goes to the provider of that integration.
+
 ## 0.6.0
 
 - **New:** **Fuel log** per vehicle, switched on under *Edit → Fuel log*. The card gets a "Fuel log" section with the average and the last consumption, the cost per 100 km, the latest fuel stops and a button **Add fuel stop** (date, odometer, liters, total price, full tank yes/no, note). Tap a stop to change or delete it.

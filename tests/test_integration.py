@@ -771,3 +771,100 @@ async def test_parse_receipt_via_websocket(hass, hass_ws_client):
     assert (await client.receive_json())["success"] is False
     await client.send_json({"id": 3, "type": "garage/parse_receipt", "filename": "x.pdf", "data": "%%%"})
     assert (await client.receive_json())["success"] is False
+
+
+class FakeAITask:
+    """Stellt eine AI-Task-Entität nach, die den Beleg liest."""
+
+    def __init__(self, data, features=3):
+        self.supported_features = features  # 1 = Daten erzeugen, 2 = Anhänge
+        self.data = data
+        self.seen = []
+
+    async def internal_async_generate_data(self, session, task):
+        from types import SimpleNamespace
+
+        self.seen = [(a.mime_type, a.path.exists(), a.path) for a in task.attachments]
+        return SimpleNamespace(data=self.data)
+
+
+def _stub_ai_task_modules(monkeypatch):
+    """ai_task und conversation ziehen in der Testumgebung viele Pakete nach (turbojpeg, hassil, ...).
+    Die Bausteine, die Garage braucht, werden hier nachgestellt, getestet wird Garages Ablauf."""
+    import sys
+    from dataclasses import dataclass
+    from pathlib import Path
+    from types import ModuleType
+
+    @dataclass
+    class Attachment:
+        media_content_id: str
+        mime_type: str
+        path: Path
+
+    @dataclass
+    class GenDataTask:
+        name: str
+        instructions: str
+        structure: object
+        attachments: list
+
+    def module(name, **attrs):
+        mod = ModuleType(name)
+        mod.__dict__.update(attrs)
+        monkeypatch.setitem(sys.modules, name, mod)
+
+    class Feature(int):
+        GENERATE_DATA = 1
+        SUPPORT_ATTACHMENTS = 2
+
+    module("homeassistant.components.conversation", Attachment=Attachment)
+    module("homeassistant.components.ai_task.const", AITaskEntityFeature=Feature)
+    module("homeassistant.components.ai_task.task", GenDataTask=GenDataTask)
+
+
+async def _parse(hass, client, msg_id, data, filename):
+    import base64
+
+    await client.send_json({"id": msg_id, "type": "garage/parse_receipt", "filename": filename,
+                            "data": base64.b64encode(data).decode()})
+    return await client.receive_json()
+
+
+async def test_receipt_photo_goes_to_the_ai_only_when_switched_on(hass, hass_ws_client, monkeypatch):
+    from custom_components.garage import receipt as R
+
+    entry = await setup_entry(hass)
+    client = await hass_ws_client(hass)
+    jpeg = b"\xff\xd8\xff\xe0" + b"0" * 100
+    _stub_ai_task_modules(monkeypatch)
+    fake = FakeAITask({"date": "2026-12-16", "liters": 28.05, "price": 57.75})
+    monkeypatch.setattr(R, "_get_ai_entity", lambda hass_, entity_id: fake if entity_id == "ai_task.test" else None)
+
+    # aus (Standard): nichts geht an die KI, nur das Datum aus dem Dateinamen
+    result = (await _parse(hass, client, 1, jpeg, "IMG_20261216_065501.jpg"))["result"]
+    assert result == {"date": "2026-12-16", "source": "none+name", "image_only": True}
+    assert fake.seen == []
+
+    # an: die KI liest Liter und Preis, die Temp-Dateien werden gelöscht
+    assert (await _settings(hass, client, 2, {"receipt_ai": "ai_task.test"}))["success"]
+    assert hass.data[DOMAIN].settings_view()["receipt_ai"] == "ai_task.test"
+    result = (await _parse(hass, client, 3, jpeg, "IMG_20261216_065501.jpg"))["result"]
+    assert result["source"] == "ai" and result["liters"] == 28.05 and result["price"] == 57.75
+    assert fake.seen[0][0] == "image/jpeg" and fake.seen[0][1] is True and not fake.seen[0][2].exists()
+
+    # unsinnige Antworten der KI werden verworfen
+    fake.data = {"date": "gestern", "liters": 9000, "price": -3}
+    result = (await _parse(hass, client, 4, jpeg, "foto.jpg"))["result"]
+    assert result.get("ai_failed") is True and "liters" not in result
+
+    # Entität ohne Anhänge oder unbekannt: kein Absturz
+    fake.supported_features = 1
+    assert (await _parse(hass, client, 5, jpeg, "foto.jpg"))["result"].get("ai_failed") is True
+    assert (await _settings(hass, client, 6, {"receipt_ai": "light.kitchen"}))["success"] is False
+    assert (await _settings(hass, client, 7, {"receipt_ai": ""}))["success"]
+
+
+async def _settings(hass, client, msg_id, settings):
+    await client.send_json({"id": msg_id, "type": "garage/save_settings", "settings": settings})
+    return await client.receive_json()

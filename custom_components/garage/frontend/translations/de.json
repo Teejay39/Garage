@@ -199,12 +199,18 @@
   "f_fuel_hint": "Tankstopps mit Litern und Preis eintragen. Daraus berechnet Garage den Durchschnittsverbrauch und die Kosten pro 100 km.",
   "set_fuel": "Tankbuch anzeigen",
   "set_fuel_hint": "Aus: Das Tankbuch ist auf der Karte und im Fahrzeug-Editor ausgeblendet. Die Einträge bleiben erhalten.",
-  "fuel_receipt_btn": "Beleg einlesen (PDF)",
+  "fuel_receipt_btn": "Beleg einlesen (PDF oder Foto)",
   "fuel_receipt_reading": "Beleg wird gelesen …",
   "fuel_receipt_ok": "Übernommen: {fields}. Bitte prüfen, der Kilometerstand steht nicht auf dem Beleg.",
   "fuel_receipt_partial": "Der Rest fehlt auf dem Beleg und muss von Hand rein.",
-  "fuel_receipt_image": "Dieser Beleg ist nur ein Bild, daraus lässt sich ohne Texterkennung nichts lesen. Bitte Liter und Preis von Hand eintragen.",
+  "fuel_receipt_image": "Dieser Beleg ist nur ein Bild. Ohne Texterkennung oder KI (Karteneinstellungen) bitte Liter und Preis von Hand eintragen.",
   "fuel_receipt_none": "Auf dem Beleg wurde nichts gefunden. Bitte von Hand eintragen.",
-  "fuel_receipt_failed": "Der Beleg konnte nicht gelesen werden (keine PDF oder größer als 5 MB).",
-  "fuel_f_price_short": "Preis"
+  "fuel_receipt_failed": "Der Beleg konnte nicht gelesen werden (kein PDF oder Foto, oder zu groß).",
+  "fuel_f_price_short": "Preis",
+  "fuel_receipt_reading_ai": "Beleg wird von der KI gelesen …",
+  "fuel_receipt_ok_ai": "Von der KI gelesen: {fields}. Bitte genau prüfen, die KI kann sich irren. Der Kilometerstand steht nicht auf dem Beleg.",
+  "fuel_receipt_ai_failed": "Die KI konnte Liter und Preis nicht lesen. Bitte von Hand eintragen.",
+  "set_receipt_ai": "Belege mit KI lesen",
+  "set_receipt_ai_off": "Aus",
+  "set_receipt_ai_hint": "Für Belege, die nur ein Bild sind (Foto oder Bild-PDF). Wähle eine AI-Task-Entität aus Home Assistant. Das Bild des Belegs geht dann an den Anbieter dieser Integration. Aus = es wird nichts weitergegeben."
 }

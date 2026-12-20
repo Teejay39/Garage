@@ -115,6 +115,7 @@ def fuel_view(enabled: bool, log: list[dict[str, Any]], recent: int = FUEL_RECEN
 # ---------------------------- Belege (PDF) einlesen ----------------------------
 RECEIPT_MAX_BYTES = 5_000_000
 RECEIPT_MAX_PAGES = 3
+RECEIPT_MAX_IMAGES = 4
 
 _NUM = r"(\d{1,6}(?:[.,]\d{1,3})?)"
 _RE_DATE = re.compile(r"(?<!\d)(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})(?!\d)")
@@ -194,3 +195,18 @@ def receipt_date_from_name(name: str) -> str | None:
     if match:
         return _valid_day(int(match.group(3)), int(match.group(2)), int(match.group(1)))
     return None
+
+
+def sanitize_receipt(raw: dict[str, Any]) -> dict[str, Any]:
+    """Werte aus einer Erkennung (Text, Texterkennung oder KI) prüfen: nur Plausibles bleibt übrig."""
+    result: dict[str, Any] = {}
+    day = parse_date(raw.get("date"))
+    if day and 2000 <= day.year <= 2100:
+        result["date"] = day.isoformat()
+    liters = _float(raw.get("liters"), 1, 300)
+    if liters is not None:
+        result["liters"] = round(liters, 2)
+    price = _float(raw.get("price"), 1, 2000)
+    if price is not None:
+        result["price"] = round(price, 2)
+    return result

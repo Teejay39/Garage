@@ -1,7 +1,7 @@
 /* Garage – Dashboard-Karte für Home Assistant (ohne externe Abhängigkeiten) */
 
 /* Muss zu FRONTEND_VERSION in const.py passen: damit erkennt die Karte, dass der Browser eine alte Version geladen hat */
-const CARD_VERSION = "0.6.0";
+const CARD_VERSION = "0.6.1";
 
 /* ===================== Texte =====================
    Die Texte liegen in translations/<sprache>.json (de.json, en.json, ...). */
@@ -124,7 +124,21 @@ const FIXED_ORDER = { ins_start: 0, tuv: 1, service: 2, ins_km: 3, ins_change: 4
 const CARD_DEFAULTS = { title: "", vehicle: "", show_add: true };
 const BADGE_DEFAULTS = { vehicle: "", icon: "mdi:car-wrench", show_next: true };
 
-/* ===================== Stil ===================== */
+/* Foto verkleinern (lange Seite höchstens 1600 px, JPEG): Belege sind danach meist unter 500 KB */
+const shrinkImage = async (file) => {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const out = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+    return out || file;
+  } catch (e) { return file; }
+};
+
+/* ===================== Stil =====================
 const STYLE = `
   :host { display: block; }
   [hidden] { display: none !important; }
@@ -647,17 +661,19 @@ class GarageCard extends GarageBase {
     const close = () => this._setUi({ fuel: null });
     // Beleg (PDF) einlesen: füllt nur das Formular vor, gespeichert wird erst mit "Speichern"
     const receiptInfo = h("p", { class: "hint", style: "margin:-6px 0 10px", hidden: true });
-    const picker = h("input", { type: "file", accept: "application/pdf,.pdf", hidden: true });
+    const picker = h("input", { type: "file", accept: "application/pdf,.pdf,image/jpeg,image/png", hidden: true });
     picker.addEventListener("change", async () => {
       const file = picker.files?.[0];
       picker.value = "";
       if (!file) return;
       error.hidden = true;
-      if (file.size > 5_000_000) { receiptInfo.hidden = true; return fail("fuel_receipt_failed"); }
       receiptInfo.hidden = false;
-      receiptInfo.textContent = this._t("fuel_receipt_reading");
+      receiptInfo.textContent = this._t(this._data?.settings?.receipt_ai && file.type.startsWith("image/") ? "fuel_receipt_reading_ai" : "fuel_receipt_reading");
       try {
-        const bytes = new Uint8Array(await file.arrayBuffer());
+        // Fotos vom Handy sind groß: vor dem Senden verkleinern (reicht zum Lesen und spart Datenmenge)
+        const blob = file.type.startsWith("image/") ? await shrinkImage(file) : file;
+        if (blob.size > 2_500_000) { receiptInfo.hidden = true; return fail("fuel_receipt_failed"); }
+        const bytes = new Uint8Array(await blob.arrayBuffer());
         let bin = "";
         for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
         const r = await this._call({ type: "garage/parse_receipt", filename: file.name, data: btoa(bin) });
@@ -666,9 +682,11 @@ class GarageCard extends GarageBase {
         if (r.liters != null) { liters.value = r.liters; got.push(this._t("fuel_f_liters")); }
         if (r.price != null) { price.value = r.price; got.push(this._t("fuel_f_price_short")); }
         updatePerL();
+        const missing = r.liters == null || r.price == null;
+        const why = r.ai_failed ? "fuel_receipt_ai_failed" : r.image_only ? (this._data?.settings?.receipt_ai ? "fuel_receipt_none" : "fuel_receipt_image") : "fuel_receipt_partial";
         receiptInfo.textContent = got.length
-          ? this._t("fuel_receipt_ok", { fields: got.join(", ") }) + (r.liters == null || r.price == null ? " " + this._t(r.image_only ? "fuel_receipt_image" : "fuel_receipt_partial") : "")
-          : this._t(r.image_only ? "fuel_receipt_image" : "fuel_receipt_none");
+          ? this._t(r.source === "ai" ? "fuel_receipt_ok_ai" : "fuel_receipt_ok", { fields: got.join(", ") }) + (missing ? " " + this._t(why) : "")
+          : this._t(why === "fuel_receipt_partial" ? "fuel_receipt_none" : why);
         if (r.liters != null) liters.focus(); else if (r.date) liters.focus();
       } catch (e) { receiptInfo.hidden = true; fail("fuel_receipt_failed"); }
     });
@@ -971,6 +989,12 @@ class GarageCard extends GarageBase {
   }
 
   /* ---------- Einstellungen ---------- */
+  _aiEntities(current) {
+    const ids = Object.keys(this._hass?.states || {}).filter((id) => id.startsWith("ai_task."));
+    if (current && !ids.includes(current)) ids.push(current);
+    return ids.sort();
+  }
+
   _notifyServices(current) {
     const hidden = new Set(["send_message", "persistent_notification"]);
     const names = Object.keys(this._hass?.services?.notify || {}).filter((n) => !hidden.has(n));
@@ -1028,6 +1052,12 @@ class GarageCard extends GarageBase {
         h("input", { type: "checkbox", checked: draft.show_fuel !== false, onchange: (e) => { draft.show_fuel = e.target.checked; } }),
         this._t("set_fuel")),
       h("p", { class: "hint", text: this._t("set_fuel_hint") }),
+      h("label", { class: "fld" }, h("span", { text: this._t("set_receipt_ai") }),
+        h("select", { onchange: (e) => { draft.receipt_ai = e.target.value; } },
+          h("option", { value: "", text: this._t("set_receipt_ai_off"), selected: !draft.receipt_ai },
+          ),
+          this._aiEntities(draft.receipt_ai).map((id) => h("option", { value: id, text: this._hass.states[id]?.attributes?.friendly_name ? `${this._hass.states[id].attributes.friendly_name} (${id})` : id, selected: id === draft.receipt_ai })))),
+      h("p", { class: "hint", text: this._t("set_receipt_ai_hint") }),
       h("details", { open: true }, h("summary", { text: this._t("sec_reminders" ) }),
         h("label", { class: "fld" }, h("span", { text: this._t("set_time") }),
           h("input", { type: "time", value: draft.reminder_time || "09:00", onchange: (e) => { if (e.target.value) draft.reminder_time = e.target.value; } })),

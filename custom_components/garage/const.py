@@ -13,6 +13,7 @@ CONF_NOTIFY = "notify_targets"
 CONF_TIRE_MAX_AGE = "tire_max_age_years"
 CONF_SORT_DUE = "sort_by_due"
 CONF_SHOW_FUEL = "show_fuel"
+CONF_RECEIPT_AI = "receipt_ai_entity"  # AI-Task-Entität für Beleg-Bilder; leer = aus
 
 DEFAULT_LANGUAGE = "auto"
 DEFAULT_LEAD_DAYS = 30
@@ -36,6 +37,6 @@ EVENT_REMINDER = f"{DOMAIN}_reminder"
 
 PLATFORMS = ["sensor", "binary_sensor"]
 
-FRONTEND_VERSION = "0.6.0"
+FRONTEND_VERSION = "0.6.1"
 CARD_URL = "/garage_static/garage-card.js"
 TEXTS_URL = "/garage_static/translations"
