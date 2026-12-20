@@ -138,7 +138,7 @@ const shrinkImage = async (file) => {
   } catch (e) { return file; }
 };
 
-/* ===================== Stil =====================
+/* ===================== Stil ===================== */
 const STYLE = `
   :host { display: block; }
   [hidden] { display: none !important; }
@@ -678,7 +678,7 @@ class GarageCard extends GarageBase {
         for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
         const r = await this._call({ type: "garage/parse_receipt", filename: file.name, data: btoa(bin) });
         const got = [];
-        if (r.date) { date.value = r.date; got.push(this._t("fuel_date")); }
+        if (r.date) { date.value = r.date; got.push(this._t("fuel_f_date_short")); }
         if (r.liters != null) { liters.value = r.liters; got.push(this._t("fuel_f_liters")); }
         if (r.price != null) { price.value = r.price; got.push(this._t("fuel_f_price_short")); }
         updatePerL();

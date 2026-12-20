@@ -212,5 +212,6 @@
   "fuel_receipt_ai_failed": "Die KI konnte Liter und Preis nicht lesen. Bitte von Hand eintragen.",
   "set_receipt_ai": "Belege mit KI lesen",
   "set_receipt_ai_off": "Aus",
-  "set_receipt_ai_hint": "Für Belege, die nur ein Bild sind (Foto oder Bild-PDF). Wähle eine AI-Task-Entität aus Home Assistant. Das Bild des Belegs geht dann an den Anbieter dieser Integration. Aus = es wird nichts weitergegeben."
+  "set_receipt_ai_hint": "Für Belege, die nur ein Bild sind (Foto oder Bild-PDF). Wähle eine AI-Task-Entität aus Home Assistant. Das Bild des Belegs geht dann an den Anbieter dieser Integration. Aus = es wird nichts weitergegeben.",
+  "fuel_f_date_short": "Datum"
 }

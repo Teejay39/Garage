@@ -212,5 +212,6 @@
   "fuel_receipt_ai_failed": "The AI could not read liters and price. Please enter them by hand.",
   "set_receipt_ai": "Read receipts with AI",
   "set_receipt_ai_off": "Off",
-  "set_receipt_ai_hint": "For receipts that are only a picture (a photo or a picture PDF). Pick an AI Task entity from Home Assistant. The picture of the receipt then goes to the provider of that integration. Off = nothing is passed on."
+  "set_receipt_ai_hint": "For receipts that are only a picture (a photo or a picture PDF). Pick an AI Task entity from Home Assistant. The picture of the receipt then goes to the provider of that integration. Off = nothing is passed on.",
+  "fuel_f_date_short": "Date"
 }
