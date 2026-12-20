@@ -8,6 +8,7 @@
 - **New:** Setting **Show fuel log** in the cog menu. Off hides the fuel log on all cards and in the vehicle editor (entries are kept).
 - **Changed:** A fuel stop with a higher odometer reading also updates the odometer (and so the forecast). A back-dated stop with a lower reading leaves it alone.
 - **Changed:** English and German texts for all of the above. The read-only view card shows the fuel log too, without the buttons.
+
 ## 0.5.0
 
 - **New:** **History** per vehicle. The card has a History button next to each vehicle: everything that was ticked off, newest first, with date, odometer, cost and note. Entries can be corrected or deleted, and **Entry** adds things that are not a due item (a repair, a battery, a car wash).
