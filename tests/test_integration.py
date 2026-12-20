@@ -748,3 +748,26 @@ async def test_old_history_entries_get_ids(hass, hass_storage):
     assert old["id"] and old["cost"] is None and old["km"] == 5000
     assert mgr.update_history(old["id"], {"cost": "89,00"})
     assert mgr.history[0]["cost"] == 89.0
+
+
+async def test_parse_receipt_via_websocket(hass, hass_ws_client):
+    import base64
+    import io
+
+    from pypdf import PdfWriter
+
+    await setup_entry(hass)
+    out = io.BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    writer.write(out)
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "garage/parse_receipt", "filename": "Beleg_16_12_2026_06.21.36.pdf",
+                            "data": base64.b64encode(out.getvalue()).decode()})
+    result = await client.receive_json()
+    assert result["success"] and result["result"]["date"] == "2026-12-16"
+    assert result["result"]["image_only"] is True
+    await client.send_json({"id": 2, "type": "garage/parse_receipt", "filename": "x.pdf", "data": base64.b64encode(b"kein pdf").decode()})
+    assert (await client.receive_json())["success"] is False
+    await client.send_json({"id": 3, "type": "garage/parse_receipt", "filename": "x.pdf", "data": "%%%"})
+    assert (await client.receive_json())["success"] is False

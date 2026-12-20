@@ -28,6 +28,8 @@ The card and the notifications are available in **English and German**, and more
   Or type the reading into the card, or call a service from an automation
 - **Fuel log** (optional, per vehicle): log each fuel stop with odometer, liters and price. Garage works out the consumption
   from one full tank to the next (l/100 km, last stop and average) and the fuel cost per 100 km. The odometer is updated too
+- **Fuel receipts:** in the form for a new fuel stop, **Read receipt (PDF)** fills in date, liters and total price from the PDF
+  of a fuel app (tested with PACE Drive and Tankstar, other apps with a text receipt usually work too). You check it and save, nothing is stored without that. See [Fuel receipts](#fuel-receipts)
 - **Several vehicles**, each with its own people to notify
 - **Reminders** to the people of a vehicle: when something becomes due soon, when it is overdue and every 7 days after that (configurable)
 - **Costs and history:** every item you tick off is kept per vehicle, with an optional cost and note. Add your own
@@ -211,6 +213,25 @@ data:
   vehicle: Passat
   km: "{{ states('input_number.passat_km') | int }}"
 ```
+
+## Fuel receipts
+
+Open **Add fuel stop** in the fuel log and tap **Read receipt (PDF)**. Garage reads the PDF on your Home Assistant, fills in
+**date, liters and total price** and leaves the rest to you: the odometer is not on the receipt, so it keeps the current reading
+until you change it. Nothing is saved until you tap **Save**, and the PDF itself is not kept.
+
+| Receipt | What works |
+| --- | --- |
+| PACE Drive (text PDF) | date, liters, total price |
+| Tankstar (the PDF is only a picture) | the date from the file name. Liters and price only with text recognition, see below |
+| Other apps | date, liters and total if the PDF contains text with "Menge … L" or "… Liter" and "Gesamt/Total … EUR" |
+
+**Text recognition (optional, for picture-only receipts such as Tankstar).** Garage uses it automatically if the Python package
+`rapidocr-onnxruntime` is installed in the Home Assistant environment (about 90 MB, `pip install rapidocr-onnxruntime`).
+It is not installed by Garage, because it does not exist for every platform (for example not for Home Assistant OS). Without it,
+Garage still reads the date from the file name and you type liters and price.
+
+Garage needs the small package `pypdf`, which Home Assistant installs by itself.
 
 ## Events and notifications
 

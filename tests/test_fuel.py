@@ -1,3 +1,5 @@
+import pytest
+
 from garage_pure import fuel as F  # noqa: E402  (conftest legt das Paket an)
 
 
@@ -71,3 +73,71 @@ def test_clean_log_drops_bad_entries_and_caps():
     raw = [stop(i, "2026-01-01", i, 1) for i in range(F.FUEL_MAX + 5)] + [{"date": "x"}, "nope"]
     log = F.clean_log(raw)
     assert len(log) == F.FUEL_MAX and log[-1]["km"] == F.FUEL_MAX + 4
+
+
+# ---------- Belege ----------
+PACE = """Deine Tankung bei
+OIL!
+Meißner Straße 246
+Datum 16.12.2026, 17:54
+Super 50,14 EUR
+Zapfsäule 5
+· Menge 27,87 L
+· Preis / L 1,799 EUR
+Gesamt 50,14 EUR
+Netto 42,13 EUR
+MwSt. 19% A 8,01 EUR
+Zahlmethode PACE Pay
+"""
+
+# So liest die Texterkennung den Tankstar-Beleg (ein reines Bild): Zeilen in Lesereihenfolge, mit Erkennungsfehlern
+TANKSTAR_OCR = """star Tankstelle
+09557F1oha
+28,05 Liter
+SAULENNUMMER
+*Diesel
+57,75 EUR*
+2,059 EUR/Liter
+Betrag:
+57.75 EUR
+TOTAL
+57,75 EUR
+MWST 19,00% A 9,22 EUR
+NETTO 48,53 EUR BRUTTO 57,75 EUR
+16.12.26 06:21 KEIN BEDIENE K.0004
+"""
+
+
+def test_parse_pace_receipt():
+    assert F.parse_receipt_text(PACE) == {"date": "2026-12-16", "liters": 27.87, "price": 50.14}
+
+
+def test_parse_tankstar_ocr_receipt():
+    assert F.parse_receipt_text(TANKSTAR_OCR) == {"date": "2026-12-16", "liters": 28.05, "price": 57.75}
+
+
+def test_parse_receipt_ignores_nonsense():
+    assert F.parse_receipt_text("Hallo Welt") == {}
+    assert F.parse_receipt_text("Datum 31.02.2026 Menge 0,5 L Gesamt 0,50 EUR") == {}
+
+
+def test_receipt_date_from_name():
+    assert F.receipt_date_from_name("digitaler_tankstar_Beleg_Flha_Chemnitzer_14b_16_12_2026_06.21.36.pdf") == "2026-12-16"
+    assert F.receipt_date_from_name("20261216_receipt_791e11.pdf") == "2026-12-16"
+    assert F.receipt_date_from_name("beleg.pdf") is None
+
+
+def test_read_receipt_image_only_falls_back_to_filename_date():
+    import io
+
+    from garage_pure import receipt as R
+    from pypdf import PdfWriter
+
+    out = io.BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    writer.write(out)
+    result = R.read_receipt(out.getvalue(), "Beleg_16_12_2026_06.21.36.pdf")
+    assert result["date"] == "2026-12-16" and result["image_only"] is True and "liters" not in result
+    with pytest.raises(ValueError):
+        R.read_receipt(b"kein pdf", "x.pdf")

@@ -1,6 +1,8 @@
 """Tankbuch: Einträge prüfen und den Verbrauch nach der Volltank-Methode berechnen (ohne Home Assistant)."""
 from __future__ import annotations
 
+import re
+from datetime import date
 from typing import Any
 from uuid import uuid4
 
@@ -108,3 +110,87 @@ def fuel_view(enabled: bool, log: list[dict[str, Any]], recent: int = FUEL_RECEN
         for e in reversed(sort_log(log)[-recent:])
     ]
     return {"enabled": enabled, **stats, "recent": entries}
+
+
+# ---------------------------- Belege (PDF) einlesen ----------------------------
+RECEIPT_MAX_BYTES = 5_000_000
+RECEIPT_MAX_PAGES = 3
+
+_NUM = r"(\d{1,6}(?:[.,]\d{1,3})?)"
+_RE_DATE = re.compile(r"(?<!\d)(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})(?!\d)")
+_RE_ISO = re.compile(r"(?<!\d)(20\d{2})-(\d{2})-(\d{2})(?!\d)")
+_RE_LITERS = [
+    re.compile(r"Menge\s*:?\s*" + _NUM + r"\s*(?:L|Liter)\b", re.I),
+    re.compile(_NUM + r"\s*(?:Liter|L)\b(?!\w)", re.I),
+]
+_RE_TOTAL = re.compile(r"(?:Gesamt(?:betrag)?|TOTAL|Betrag|Summe)\s*:?\s*" + _NUM + r"\s*(?:EUR|€)", re.I)
+_RE_MONEY = re.compile(_NUM + r"\s*(?:EUR|€)", re.I)
+
+
+def _to_float(text: str) -> float | None:
+    try:
+        return float(text.replace(",", "."))
+    except ValueError:
+        return None
+
+
+def _valid_day(day: int, month: int, year: int) -> str | None:
+    if year < 100:
+        year += 2000
+    try:
+        found = date(year, month, day)
+    except ValueError:
+        return None
+    return found.isoformat() if 2000 <= found.year <= 2100 else None
+
+
+def parse_receipt_text(text: str) -> dict[str, Any]:
+    """Datum, Liter und Gesamtpreis aus dem Text eines Tankbelegs holen (Pace, Tankstar und ähnliche).
+
+    Gibt nur zurück, was sicher gefunden wurde; der Kilometerstand steht auf solchen Belegen nicht.
+    """
+    text = text.replace("\u00a0", " ")
+    result: dict[str, Any] = {}
+
+    labelled = re.search(r"Datum\s*:?\s*(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})", text, re.I)
+    candidates = [labelled] if labelled else []
+    candidates += list(_RE_DATE.finditer(text))
+    for match in candidates:
+        day = _valid_day(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+        if day:
+            result["date"] = day
+            break
+    else:
+        iso = _RE_ISO.search(text)
+        if iso:
+            day = _valid_day(int(iso.group(3)), int(iso.group(2)), int(iso.group(1)))
+            if day:
+                result["date"] = day
+
+    for pattern in _RE_LITERS:
+        for match in pattern.finditer(text):
+            value = _to_float(match.group(1))
+            if value is not None and 1 <= value <= 300:
+                result["liters"] = round(value, 2)
+                break
+        if "liters" in result:
+            break
+
+    totals = [v for v in (_to_float(m.group(1)) for m in _RE_TOTAL.finditer(text)) if v is not None and 1 <= v <= 2000]
+    if not totals:
+        totals = [v for v in (_to_float(m.group(1)) for m in _RE_MONEY.finditer(text)) if v is not None and 1 <= v <= 2000]
+        totals = [max(totals)] if totals else []
+    if totals:
+        result["price"] = round(totals[0], 2)
+    return result
+
+
+def receipt_date_from_name(name: str) -> str | None:
+    """Manche Apps schreiben das Datum in den Dateinamen (z. B. ..._16_12_2026_06.21.36.pdf oder 20261216_receipt)."""
+    match = re.search(r"(?<!\d)(\d{2})[_.-](\d{2})[_.-](20\d{2})(?!\d)", name)
+    if match:
+        return _valid_day(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+    match = re.search(r"(?<!\d)(20\d{2})(\d{2})(\d{2})(?!\d)", name)
+    if match:
+        return _valid_day(int(match.group(3)), int(match.group(2)), int(match.group(1)))
+    return None

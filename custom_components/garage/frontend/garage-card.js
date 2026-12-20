@@ -645,6 +645,33 @@ class GarageCard extends GarageBase {
     const error = h("p", { class: "err", role: "alert", hidden: true });
     const fail = (key) => { error.textContent = this._t(key); error.hidden = false; };
     const close = () => this._setUi({ fuel: null });
+    // Beleg (PDF) einlesen: füllt nur das Formular vor, gespeichert wird erst mit "Speichern"
+    const receiptInfo = h("p", { class: "hint", style: "margin:-6px 0 10px", hidden: true });
+    const picker = h("input", { type: "file", accept: "application/pdf,.pdf", hidden: true });
+    picker.addEventListener("change", async () => {
+      const file = picker.files?.[0];
+      picker.value = "";
+      if (!file) return;
+      error.hidden = true;
+      if (file.size > 5_000_000) { receiptInfo.hidden = true; return fail("fuel_receipt_failed"); }
+      receiptInfo.hidden = false;
+      receiptInfo.textContent = this._t("fuel_receipt_reading");
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        let bin = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        const r = await this._call({ type: "garage/parse_receipt", filename: file.name, data: btoa(bin) });
+        const got = [];
+        if (r.date) { date.value = r.date; got.push(this._t("fuel_date")); }
+        if (r.liters != null) { liters.value = r.liters; got.push(this._t("fuel_f_liters")); }
+        if (r.price != null) { price.value = r.price; got.push(this._t("fuel_f_price_short")); }
+        updatePerL();
+        receiptInfo.textContent = got.length
+          ? this._t("fuel_receipt_ok", { fields: got.join(", ") }) + (r.liters == null || r.price == null ? " " + this._t(r.image_only ? "fuel_receipt_image" : "fuel_receipt_partial") : "")
+          : this._t(r.image_only ? "fuel_receipt_image" : "fuel_receipt_none");
+        if (r.liters != null) liters.focus(); else if (r.date) liters.focus();
+      } catch (e) { receiptInfo.hidden = true; fail("fuel_receipt_failed"); }
+    });
     const save = async () => {
       if (km.value === "" || !(Number(km.value) >= 0)) { km.focus(); return fail("fuel_need_km"); }
       if (!(Number(liters.value) > 0)) { liters.focus(); return fail("fuel_need_liters"); }
@@ -664,6 +691,10 @@ class GarageCard extends GarageBase {
     if (!entry) setTimeout(() => liters.focus(), 0);
     const field = (label, el) => h("label", { class: "fld" }, h("span", { text: label }), el);
     return h("div", { class: "panel" },
+      entry ? null : h("div", { class: "actions", style: "margin:0 0 10px" },
+        h("button", { type: "button", class: "btn", onclick: () => picker.click() }, h("ha-icon", { icon: "mdi:file-pdf-box", style: "--mdc-icon-size:18px;margin-right:4px" }), this._t("fuel_receipt_btn")),
+        picker),
+      entry ? null : receiptInfo,
       h("div", { class: "two" }, field(this._t("fuel_date"), date), field(this._t("odometer_now"), km)),
       h("div", { class: "two" }, field(this._t("fuel_f_liters"), liters), field(this._t("fuel_f_price"), price)),
       perL,

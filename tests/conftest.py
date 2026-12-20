@@ -22,6 +22,7 @@ if "garage_pure" not in sys.modules:
     _load("const")
     _load("logic")
     _load("fuel")
+    _load("receipt")
 
 
 pytest_plugins = ["pytest_homeassistant_custom_component"] if importlib.util.find_spec("pytest_homeassistant_custom_component") else []

@@ -194,6 +194,33 @@ async def ws_save_fuel(hass, connection, msg):
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "garage/parse_receipt",
+        vol.Required("filename"): vol.All(cv.string, vol.Length(max=200)),
+        vol.Required("data"): cv.string,  # PDF als Base64
+    }
+)
+@websocket_api.async_response
+async def ws_parse_receipt(hass, connection, msg):
+    """Beleg lesen und die gefundenen Werte zurückgeben. Gespeichert wird nichts, die Karte füllt nur das Formular."""
+    import base64
+    import binascii
+
+    from .receipt import read_receipt
+
+    try:
+        raw = base64.b64decode(msg["data"], validate=True)
+        result = await hass.async_add_executor_job(read_receipt, raw, msg["filename"])
+    except (binascii.Error, ValueError):
+        connection.send_error(msg["id"], "invalid_receipt", "Not a readable PDF")
+        return
+    except Exception:  # noqa: BLE001  (defektes PDF)
+        connection.send_error(msg["id"], "invalid_receipt", "Not a readable PDF")
+        return
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "garage/delete_fuel",
         vol.Required("vehicle_id"): cv.string,
         vol.Required("entry_id"): cv.string,
@@ -277,7 +304,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     for command in (
         ws_subscribe, ws_save_vehicle, ws_delete_vehicle, ws_save_settings, ws_set_odometer,
         ws_set_insurance_start, ws_complete, ws_history, ws_add_history, ws_update_history, ws_delete_history,
-        ws_save_fuel, ws_delete_fuel,
+        ws_save_fuel, ws_delete_fuel, ws_parse_receipt,
     ):
         websocket_api.async_register_command(hass, command)
 

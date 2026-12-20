@@ -198,5 +198,13 @@
   "f_fuel_enabled": "Show fuel log",
   "f_fuel_hint": "Log fuel stops with liters and price. Garage works out the average consumption and the cost per 100 km.",
   "set_fuel": "Show fuel log",
-  "set_fuel_hint": "Off: the fuel log is hidden on the card and in the vehicle editor. Your entries are kept."
+  "set_fuel_hint": "Off: the fuel log is hidden on the card and in the vehicle editor. Your entries are kept.",
+  "fuel_receipt_btn": "Read receipt (PDF)",
+  "fuel_receipt_reading": "Reading the receipt …",
+  "fuel_receipt_ok": "Filled in: {fields}. Please check it, the odometer is not on the receipt.",
+  "fuel_receipt_partial": "The rest is not on the receipt and needs to be typed in.",
+  "fuel_receipt_image": "This receipt is only a picture, nothing can be read without text recognition. Please enter liters and price by hand.",
+  "fuel_receipt_none": "Nothing was found on the receipt. Please enter it by hand.",
+  "fuel_receipt_failed": "The receipt could not be read (not a PDF or larger than 5 MB).",
+  "fuel_f_price_short": "Price"
 }
