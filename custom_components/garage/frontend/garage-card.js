@@ -1,7 +1,7 @@
 /* Garage – Dashboard-Karte für Home Assistant (ohne externe Abhängigkeiten) */
 
 /* Muss zu FRONTEND_VERSION in const.py passen: damit erkennt die Karte, dass der Browser eine alte Version geladen hat */
-const CARD_VERSION = "0.7.0";
+const CARD_VERSION = "0.8.0";
 
 /* ===================== Texte =====================
    Die Texte liegen in translations/<sprache>.json (de.json, en.json, ...). */
@@ -612,6 +612,11 @@ class GarageCard extends GarageBase {
     const nodes = [h("div", { class: "ghead" }, h("ha-icon", { icon: "mdi:gas-station" }), h("span", { text: this._t("group_fuel") }))];
     if (stats.length) nodes.push(h("div", { class: "stats" }, stats));
     else nodes.push(h("p", { class: "hint", style: "margin:0 0 10px", text: this._t(fuel.count ? "fuel_need_more" : "fuel_empty") }));
+    if (this._fuelWarn?.vid === v.id && !this._ro) {
+      nodes.push(h("div", { class: "update", role: "status" },
+        h("span", {}, h("b", { text: this._t("fuel_warn_title") }), h("br"), this._fuelWarn.codes.map((c) => this._t(`fuel_warn_${c}`)).join(" ")),
+        h("button", { type: "button", class: "btn", text: this._t("fuel_warn_ok"), onclick: () => { this._fuelWarn = null; this._render(); } })));
+    }
     const open = this._ui.fuel;
     if (!this._ro && open === `${v.id}:new`) nodes.push(this._fuelForm(v, null));
     else if (!this._ro && !open) {
@@ -700,7 +705,12 @@ class GarageCard extends GarageBase {
         full: full.checked, note: note.value.trim(),
       };
       if (entry) msg.entry_id = entry.id;
-      try { await this._call(msg); this._flash = ""; close(); } catch (e) { fail("save_failed"); }
+      try {
+        const saved = await this._call(msg);
+        this._flash = "";
+        this._fuelWarn = saved?.warnings?.length ? { vid: v.id, codes: saved.warnings } : null;
+        close();
+      } catch (e) { fail("save_failed"); }
     };
     const remove = async () => {
       if (!window.confirm(this._t("fuel_delete_confirm", { date: this._fmtDate(entry.date) }))) return;

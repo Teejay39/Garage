@@ -47,7 +47,7 @@ from .const import (
     TIRE_AGE_LEAD_DAYS,
     TIRE_LEAD_DAYS,
 )
-from .fuel import FUEL_MAX, clean_log, fuel_entry, fuel_view, sort_log
+from .fuel import FUEL_MAX, clean_log, fuel_entry, fuel_view, fuel_warnings, sort_log
 from .i18n import build_notification, item_label, resolve_language
 from .logic import (
     add_months,
@@ -855,13 +855,14 @@ class GarageManager:
         entry = fuel_entry({"date": dt_util.now().date().isoformat(), **given}, entry_id)
         if entry is None:
             return None
+        warnings = fuel_warnings(log, entry)
         log = [e for e in log if e["id"] != entry["id"]] + [entry]
         vehicle["fuel_log"] = sort_log(log)[-FUEL_MAX:]
         odometer = vehicle["odometer"]
         if odometer is None or entry["km"] > odometer:
             await self.async_set_odometer(vehicle_id, entry["km"])  # Nachträge mit kleinerem Stand ändern nichts
         self._changed()
-        return entry
+        return {**entry, "warnings": warnings}
 
     def delete_fuel(self, vehicle_id: str, entry_id: str) -> bool:
         vehicle = self.vehicles.get(vehicle_id)

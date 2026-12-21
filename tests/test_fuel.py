@@ -165,3 +165,34 @@ def test_history_csv_labels_and_order():
     rows = X.history_csv(entries, german=True).lstrip(X.BOM).split("\r\n")
     assert rows[1] == "2026-02-01;Batterie;;;mit, Komma"
     assert rows[2] == "2026-05-01;TÜV;90000;120,5;"
+
+
+def _w(log, **new):
+    entry = {"id": "new", "date": "2026-12-01", "km": 3000, "liters": 40, "price": 70, "full": True, "note": "", **new}
+    return F.fuel_warnings(log, entry)
+
+
+def test_warnings_quiet_for_normal_stop():
+    log = [stop(1, "2026-11-01", 1000, 40, 70), stop(2, "2026-11-15", 1700, 42, 73)]  # ca. 6 l/100 km
+    assert _w(log, km=2400, liters=42, price=73) == []
+    assert _w([]) == []  # erstes Tanken überhaupt
+
+
+def test_warnings_odometer():
+    log = [stop(1, "2026-11-01", 1000, 40, 70), stop(2, "2026-11-15", 1700, 42, 73)]
+    assert "km_lower" in _w(log, km=1500)
+    assert "km_jump" in _w(log, km=6000, liters=40)
+
+
+def test_warnings_consumption_and_price():
+    log = [stop(1, "2026-11-01", 1000, 40, 70), stop(2, "2026-11-15", 1700, 42, 73)]
+    assert "l100_high" in _w(log, km=2000, liters=60)  # 20 l/100 km
+    assert "l100_low" in _w(log, km=2500, liters=10)  # 1,25 l/100 km
+    assert "price_odd" in _w(log, km=2400, liters=42, price=7.3)  # 0,17 pro Liter
+    assert "price_odd" in _w(log, km=2400, liters=42, price=130)  # 3,10 pro Liter, +80 %
+    assert _w(log, km=2400, liters=42, price=None) == []
+
+
+def test_warnings_ignore_own_old_version_when_editing():
+    log = [stop(1, "2026-11-01", 1000, 40, 70), stop(2, "2026-11-15", 1700, 42, 73)]
+    assert _w(log, id="f2", date="2026-11-15", km=1700, liters=42, price=73) == []

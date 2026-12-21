@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0
+
+- **New:** **Warnings for odd fuel stops.** After saving a fuel stop the card shows a hint (the stop is saved anyway) when the odometer is lower than at a neighbouring stop or jumps by more than 3,000 km, when the consumption is more than 1.5 times or less than 0.6 times your average (often a missed stop), or when the price per liter looks off (below 0.5 or above 4.0, or more than 40 % away from the last stop). The WebSocket answer of `garage/save_fuel` has a `warnings` list.
+
 ## 0.7.0
 
 - **New:** **Export CSV.** The fuel log has an **Export CSV** button (date, odometer, liters, total price, price per liter, full tank, l/100 km, note), and the history has a download button (date, entry, odometer, cost, note). The file opens in Excel or LibreOffice: with a German Home Assistant it uses `;` and decimal commas, otherwise `,` and decimal points. Notes that start with `=`, `+`, `-` or `@` are defused so they are never read as formulas.
