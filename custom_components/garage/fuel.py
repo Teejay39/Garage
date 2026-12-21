@@ -100,6 +100,49 @@ def fuel_stats(log: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+# ---------------------------- Plausibilität ----------------------------
+KM_JUMP = 3000  # so weit darf der Stand seit dem letzten Tanken steigen, ohne dass es auffällt
+CONSUMPTION_HIGH = 1.5  # Verbrauch über dem 1,5-fachen des Durchschnitts fällt auf
+CONSUMPTION_LOW = 0.6  # und unter dem 0,6-fachen (oft ein vergessener Tankstopp davor oder ein Tippfehler)
+PRICE_L_RANGE = (0.5, 4.0)  # Literpreis in Währungseinheiten, außerhalb davon ist es sehr wahrscheinlich ein Tippfehler
+PRICE_L_DEVIATION = 0.4  # und mehr als 40 % Abweichung vom letzten Literpreis
+
+
+def fuel_warnings(before: list[dict[str, Any]], entry: dict[str, Any]) -> list[str]:
+    """Hinweise zu einem neuen oder geänderten Tankstopp. Gespeichert wird er trotzdem, die Karte zeigt nur den Hinweis.
+
+    `before` ist das Tankbuch ohne diesen Eintrag. Codes: km_lower, km_jump, l100_high, l100_low, price_odd.
+    """
+    others = [e for e in sort_log(before) if e["id"] != entry["id"]]
+    found: list[str] = []
+    earlier = [e for e in others if (e["date"], e["km"]) <= (entry["date"], entry["km"])]
+    later = [e for e in others if e not in earlier]
+    previous = earlier[-1] if earlier else None
+    after = later[0] if later else None
+    if (previous and entry["km"] < previous["km"]) or (after and entry["km"] > after["km"]):
+        found.append("km_lower")
+    elif previous and entry["km"] - previous["km"] > KM_JUMP:
+        found.append("km_jump")
+
+    base = fuel_stats(others)["avg_l_100km"]
+    now = fuel_stats(others + [entry])["per_entry"].get(entry["id"])
+    if base and now:
+        if now > base * CONSUMPTION_HIGH:
+            found.append("l100_high")
+        elif now < base * CONSUMPTION_LOW:
+            found.append("l100_low")
+
+    if entry["price"] is not None:
+        per_l = entry["price"] / entry["liters"]
+        priced = [e for e in others if e["price"] is not None]
+        last_l = priced[-1]["price"] / priced[-1]["liters"] if priced else None
+        if not PRICE_L_RANGE[0] <= per_l <= PRICE_L_RANGE[1] or (
+            last_l and abs(per_l - last_l) / last_l > PRICE_L_DEVIATION
+        ):
+            found.append("price_odd")
+    return found
+
+
 def fuel_view(enabled: bool, log: list[dict[str, Any]], recent: int = FUEL_RECENT) -> dict[str, Any]:
     """Was die Karte über das Tankbuch braucht: Kennzahlen und die letzten Tankstopps (neueste zuerst)."""
     stats = fuel_stats(log)
