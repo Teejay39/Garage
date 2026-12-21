@@ -165,7 +165,7 @@
     },
     "scan_receipts": {
       "name": "Check receipt folders",
-      "description": "Reads new files in the receipt folders (/config/garage_receipts/<vehicle>/) right now. This also happens every 5 minutes."
+      "description": "Reads new files in the receipt folders (/config/garage_receipts/VEHICLE/) right now. This also happens every 5 minutes."
     }
   }
 }

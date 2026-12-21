@@ -165,7 +165,7 @@
     },
     "scan_receipts": {
       "name": "Beleg-Ordner prüfen",
-      "description": "Liest neue Dateien in den Beleg-Ordnern (/config/garage_receipts/<Fahrzeug>/) sofort. Das passiert auch alle 5 Minuten."
+      "description": "Liest neue Dateien in den Beleg-Ordnern (/config/garage_receipts/FAHRZEUG/) sofort. Das passiert auch alle 5 Minuten."
     }
   }
 }
