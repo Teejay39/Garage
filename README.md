@@ -286,8 +286,9 @@ The file stays where it is. Instead of `file` you can pass the receipt itself as
 ### Receipts from e-mail (for example PACE Drive)
 
 Garage does not fetch mail itself, but Home Assistant's own **IMAP** integration can hand the attachment over. Set up the IMAP integration for the mailbox that gets the receipts
-(*Settings → Devices & services → Add integration → IMAP*), then create an automation like this. It is an **example that was not tested against a real PACE Drive mail**:
-the sender, the `part` names and the vehicle have to be adjusted, and the first runs are worth watching in the automation's trace.
+(*Settings → Devices & services → Add integration → IMAP*; for Gmail you need an app password), then create an automation like this. The sender and subject below are those of a real
+PACE Drive mail ("Dein Tankbeleg vom …", from `no-reply@connectedfueling.com`, the PDF is attached as `receipt.pdf`). The automation itself was **not run against a real mailbox yet**:
+adjust the vehicle and watch the first runs in the automation's trace. The mail body has the date and the amount but no liters, so Garage reads the attached PDF.
 
 ```yaml
 alias: PACE Drive receipt to Garage
@@ -295,7 +296,10 @@ triggers:
   - trigger: event
     event_type: imap_content
     event_data:
-      sender: "no-reply@pace.example"        # the real sender address of the receipt mail
+      sender: "no-reply@connectedfueling.com"
+conditions:
+  - condition: template
+    value_template: "{{ 'Tankbeleg' in trigger.event.data['subject'] }}"
 actions:
   - repeat:
       for_each: >-
