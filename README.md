@@ -28,6 +28,8 @@ The card and the notifications are available in **English and German**, and more
   Or type the reading into the card, or call a service from an automation
 - **Fuel log** (optional, per vehicle): log each fuel stop with odometer, liters and price. Garage works out the consumption
   from one full tank to the next (l/100 km, last stop and average) and the fuel cost per 100 km. The odometer is updated too
+- **CSV export:** the fuel log and the history of a vehicle can be downloaded as a CSV file for Excel or LibreOffice
+- **Backup:** all data is stored in Home Assistant's own storage, so it is part of every normal Home Assistant backup. No extra export needed
 - **Fuel receipts:** in the form for a new fuel stop, **Read receipt (PDF or photo)** fills in date, liters and total price from the receipt
   of a fuel app (tested with PACE Drive and Tankstar). Text PDFs work offline, pictures need text recognition or, optionally, your own AI integration. You check it and save, nothing is stored without that. See [Fuel receipts](#fuel-receipts)
 - **Several vehicles**, each with its own people to notify

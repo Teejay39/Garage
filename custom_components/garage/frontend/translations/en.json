@@ -180,6 +180,7 @@
   "fuel_cost": "{value} per 100 km",
   "fuel_empty": "No fuel stops yet. Consumption is worked out from the second full tank on.",
   "fuel_need_more": "Consumption shows up once two full tanks are logged.",
+  "export_csv": "Export CSV",
   "fuel_add": "Add fuel stop",
   "fuel_liters": "{n} l",
   "fuel_per_l": "{value}/l",

@@ -180,6 +180,7 @@
   "fuel_cost": "{value} pro 100 km",
   "fuel_empty": "Noch keine Tankstopps. Ab dem zweiten Volltanken wird der Verbrauch berechnet.",
   "fuel_need_more": "Der Verbrauch erscheint, sobald zwei Volltankungen eingetragen sind.",
+  "export_csv": "CSV exportieren",
   "fuel_add": "Tanken eintragen",
   "fuel_liters": "{n} l",
   "fuel_per_l": "{value}/l",

@@ -1,7 +1,7 @@
 /* Garage – Dashboard-Karte für Home Assistant (ohne externe Abhängigkeiten) */
 
 /* Muss zu FRONTEND_VERSION in const.py passen: damit erkennt die Karte, dass der Browser eine alte Version geladen hat */
-const CARD_VERSION = "0.6.1";
+const CARD_VERSION = "0.7.0";
 
 /* ===================== Texte =====================
    Die Texte liegen in translations/<sprache>.json (de.json, en.json, ...). */
@@ -617,6 +617,7 @@ class GarageCard extends GarageBase {
     else if (!this._ro && !open) {
       nodes.push(h("button", { type: "button", class: "btn", onclick: () => this._setUi({ fuel: `${v.id}:new`, km: null, form: null, open: null }) }, this._t("fuel_add")));
     }
+    if (fuel.count) nodes.push(h("button", { type: "button", class: "icon-btn", onclick: () => this._exportCsv(v.id, "fuel") }, h("ha-icon", { icon: "mdi:download" }), this._t("export_csv")));
     for (const e of fuel.recent || []) {
       const main = [this._t("fuel_liters", { n: this._dec(e.liters, 2) }), e.price != null ? this._fuelMoney(e.price) : ""].filter(Boolean).join(" · ");
       const sub = [
@@ -885,6 +886,19 @@ class GarageCard extends GarageBase {
     return entry.name;
   }
 
+  /* CSV vom Server holen und als Datei speichern */
+  async _exportCsv(vid, kind) {
+    try {
+      const r = await this._call({ type: "garage/export_csv", vehicle_id: vid, kind });
+      const url = URL.createObjectURL(new Blob([r.csv], { type: "text/csv;charset=utf-8" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = r.filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { this._flash = vid; this._render(); }
+  }
+
   _historyBlock(v) {
     const cached = this._hist?.vid === v.id ? this._hist : null;
     if ((!cached || this._histStale) && this._histLoading !== v.id) this._loadHistory(v.id);
@@ -893,6 +907,7 @@ class GarageCard extends GarageBase {
     if (!this._ro && this._ui.hform !== "new") {
       head.push(h("button", { type: "button", class: "icon-btn", onclick: () => this._setUi({ hform: "new" }) }, h("ha-icon", { icon: "mdi:plus" }), this._t("hist_add")));
     }
+    head.push(h("button", { type: "button", class: "icon-btn", "aria-label": this._t("export_csv"), title: this._t("export_csv"), onclick: () => this._exportCsv(v.id, "history") }, h("ha-icon", { icon: "mdi:download" })));
     head.push(h("button", { type: "button", class: "icon-btn", "aria-label": this._t("close"), onclick: () => this._setUi({ history: null, hform: null }) }, h("ha-icon", { icon: "mdi:close" })));
     nodes.push(h("div", { class: "hhead" }, head));
     if (!cached) {

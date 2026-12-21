@@ -141,3 +141,27 @@ def test_read_receipt_image_only_falls_back_to_filename_date():
     assert result["date"] == "2026-12-16" and result["image_only"] is True and "liters" not in result
     with pytest.raises(ValueError):
         R.read_receipt(b"kein pdf", "x.pdf")
+
+
+def test_fuel_csv_german_and_english():
+    from garage_pure import export as X
+
+    log = [stop(1, "2026-11-01", 1000, 40, 70), {**stop(2, "2026-11-20", 1600, 36, 54), "note": "=SUM(A1)"}]
+    de = X.fuel_csv(log, german=True).lstrip(X.BOM).split("\r\n")
+    assert de[0].startswith("Datum;Kilometerstand;Liter")
+    assert de[1] == "2026-11-01;1000;40;70;1,75;ja;;"
+    assert de[2] == "2026-11-20;1600;36;54;1,5;ja;6;'=SUM(A1)"  # 36 l auf 600 km, Formel entschärft
+    en = X.fuel_csv(log).split("\r\n")
+    assert en[0].startswith("\ufeffDate,Odometer,Liters") and en[2].startswith("2026-11-20,1600,36,54,1.5,yes,6,")
+
+
+def test_history_csv_labels_and_order():
+    from garage_pure import export as X
+
+    entries = [
+        {"date": "2026-05-01", "at": "b", "item": "tuv", "name": "tuv", "km": 90000, "cost": 120.5, "note": ""},
+        {"date": "2026-02-01", "at": "a", "item": "manual", "name": "Batterie", "km": None, "cost": None, "note": "mit, Komma"},
+    ]
+    rows = X.history_csv(entries, german=True).lstrip(X.BOM).split("\r\n")
+    assert rows[1] == "2026-02-01;Batterie;;;mit, Komma"
+    assert rows[2] == "2026-05-01;TÜV;90000;120,5;"

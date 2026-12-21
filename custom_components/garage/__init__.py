@@ -237,6 +237,35 @@ def ws_delete_fuel(hass, connection, msg):
         connection.send_result(msg["id"])
     else:
         connection.send_error(msg["id"], "not_found", "Vehicle or fuel entry not found")
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "garage/export_csv",
+        vol.Required("vehicle_id"): cv.string,
+        vol.Required("kind"): vol.In(["fuel", "history"]),
+    }
+)
+@callback
+def ws_export_csv(hass, connection, msg):
+    """Tankbuch oder Verlauf eines Fahrzeugs als CSV-Text; die Karte lädt ihn als Datei herunter."""
+    from .export import fuel_csv, history_csv
+
+    mgr = _manager(hass)
+    vehicle = mgr.vehicles.get(msg["vehicle_id"])
+    if vehicle is None:
+        connection.send_error(msg["id"], "not_found", "Vehicle not found")
+        return
+    german = hass.config.language.lower().startswith("de")
+    if msg["kind"] == "fuel":
+        text = fuel_csv(vehicle["fuel_log"], german)
+    else:
+        text = history_csv(mgr.vehicle_history(msg["vehicle_id"]), german)
+    slug = "".join(c if c.isalnum() else "_" for c in str(vehicle["name"])).strip("_") or "vehicle"
+    name = ("tankbuch" if german else "fuel-log") if msg["kind"] == "fuel" else ("verlauf" if german else "history")
+    connection.send_result(msg["id"], {"filename": f"garage-{slug}-{name}.csv", "csv": text})
+
+
 HISTORY_FIELDS = {
     vol.Optional("name"): vol.All(cv.string, vol.Length(max=60)),
     vol.Optional("date"): DATE,
@@ -309,7 +338,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     for command in (
         ws_subscribe, ws_save_vehicle, ws_delete_vehicle, ws_save_settings, ws_set_odometer,
         ws_set_insurance_start, ws_complete, ws_history, ws_add_history, ws_update_history, ws_delete_history,
-        ws_save_fuel, ws_delete_fuel, ws_parse_receipt,
+        ws_save_fuel, ws_delete_fuel, ws_parse_receipt, ws_export_csv,
     ):
         websocket_api.async_register_command(hass, command)
 

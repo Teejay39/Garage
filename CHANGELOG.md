@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+- **New:** **Export CSV.** The fuel log has an **Export CSV** button (date, odometer, liters, total price, price per liter, full tank, l/100 km, note), and the history has a download button (date, entry, odometer, cost, note). The file opens in Excel or LibreOffice: with a German Home Assistant it uses `;` and decimal commas, otherwise `,` and decimal points. Notes that start with `=`, `+`, `-` or `@` are defused so they are never read as formulas.
+- **New:** WebSocket command `garage/export_csv`.
+- **Changed:** The server-side size limit for receipts is now 3 MB (it fits the WebSocket limit once encoded); the card already rejected files over 2.5 MB.
+
 ## 0.6.1
 
 - **New:** **Photos of receipts** (JPG, PNG) can be read like PDFs. The card shrinks them before sending.

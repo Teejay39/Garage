@@ -134,10 +134,23 @@ async def test_websocket_flow(hass, hass_ws_client):
     event = await client.receive_json()
     assert event["event"]["vehicles"][0]["name"] == "Golf" and event["event"]["vehicles"][0]["items"]
 
-    await client.send_json({"id": 7, "type": "garage/delete_vehicle", "vehicle_id": vid})
+    await client.send_json({"id": 70, "type": "garage/export_csv", "vehicle_id": vid, "kind": "history"})
+    while True:
+        message = await client.receive_json()
+        if message["type"] == "result" and message["id"] == 70:
+            break
+    assert message["success"] and message["result"]["filename"].startswith("garage-Golf-") and "Date" in message["result"]["csv"]
+    await client.send_json({"id": 71, "type": "garage/export_csv", "vehicle_id": "nope", "kind": "fuel"})
+    while True:
+        message = await client.receive_json()
+        if message["type"] == "result" and message["id"] == 71:
+            break
+    assert message["success"] is False
+
+    await client.send_json({"id": 72, "type": "garage/delete_vehicle", "vehicle_id": vid})
     while True:  # zwischendurch kommen Ereignisse des Abos
         message = await client.receive_json()
-        if message["type"] == "result" and message["id"] == 7:
+        if message["type"] == "result" and message["id"] == 72:
             break
     assert message["success"]
     await hass.async_block_till_done()
