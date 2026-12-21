@@ -922,3 +922,22 @@ async def test_import_receipt_service_checks_path(hass):
         await hass.services.async_call(
             DOMAIN, "import_receipt", {"vehicle": "Passat", "file": hass.config.path("fehlt.pdf")}, blocking=True
         )
+
+
+async def test_import_receipt_service_with_base64_data(hass, monkeypatch):
+    import base64
+
+    from custom_components.garage import inbox
+
+    await setup_entry(hass)
+    vid = await add_vehicle(hass, odometer=1000, fuel={"enabled": True})
+    monkeypatch.setattr(inbox, "read_receipt", lambda raw, name: {"date": "2026-12-16", "liters": 40.0, "price": 72.5, "images": []})
+    data = base64.b64encode(b"%PDF-1.4 x").decode()
+    await hass.services.async_call(DOMAIN, "import_receipt", {"vehicle": "Passat", "data": data, "filename": "pace.pdf"}, blocking=True)
+    log = hass.data[DOMAIN].vehicles[vid]["fuel_log"]
+    assert len(log) == 1 and log[0]["price"] == 72.5 and log[0]["km"] == 1000
+    for bad in ({"data": data, "file": "/x"}, {}, {"data": "%%%"}):  # beides, nichts, kein Base64
+        with pytest.raises(ServiceValidationError):
+            await hass.services.async_call(DOMAIN, "import_receipt", {"vehicle": "Passat", **bad}, blocking=True)
+    await hass.services.async_call(DOMAIN, "import_receipt", {"vehicle": "Passat", "data": data}, blocking=True)
+    assert len(hass.data[DOMAIN].vehicles[vid]["fuel_log"]) == 1

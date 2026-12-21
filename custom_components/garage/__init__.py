@@ -455,9 +455,25 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     )
 
     async def handle_import_receipt(call: ServiceCall) -> None:
-        from .inbox import async_import_file
+        import base64
+
+        from .inbox import async_import_bytes, async_import_file
 
         vehicle = find(call)
+        if (call.data.get("file") is None) == (call.data.get("data") is None):
+            raise ServiceValidationError("Gib entweder `file` (Pfad) oder `data` (Base64) an, nicht beides.")
+        if call.data.get("data") is not None:
+            try:
+                raw = base64.b64decode("".join(call.data["data"].split()), validate=True)  # Zeilenumbrüche stören nicht
+            except ValueError as err:  # binascii.Error ist ein ValueError
+                raise ServiceValidationError("`data` ist kein gültiges Base64.") from err
+            async with _manager(hass).inbox_lock:
+                outcome = await async_import_bytes(
+                    hass, _manager(hass), vehicle, raw, call.data.get("filename") or "receipt.pdf"
+                )
+            if outcome == "failed":
+                raise ServiceValidationError("Der Beleg konnte nicht eingetragen werden (Details in der HA-Benachrichtigung).")
+            return
         path = Path(call.data["file"])
         if not hass.config.is_allowed_path(str(path)):
             raise ServiceValidationError(
@@ -479,7 +495,14 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         DOMAIN,
         "import_receipt",
         handle_import_receipt,
-        schema=vol.Schema({vol.Required("vehicle"): cv.string, vol.Required("file"): cv.string}),
+        schema=vol.Schema(
+            {
+                vol.Required("vehicle"): cv.string,
+                vol.Optional("file"): cv.string,
+                vol.Optional("data"): cv.string,
+                vol.Optional("filename"): vol.All(cv.string, vol.Length(max=200)),
+            }
+        ),
     )
     hass.services.async_register(DOMAIN, "scan_receipts", handle_scan_receipts, schema=vol.Schema({}))
     return True

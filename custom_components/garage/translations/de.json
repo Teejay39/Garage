@@ -152,6 +152,14 @@
         "file": {
           "name": "Datei",
           "description": "Pfad der Datei, unter /config oder in einem mit allowlist_external_dirs erlaubten Ordner."
+        },
+        "data": {
+          "name": "Daten (Base64)",
+          "description": "Der Beleg selbst als Base64-Text, statt einer Datei. Für Mail-Anhänge siehe README."
+        },
+        "filename": {
+          "name": "Dateiname",
+          "description": "Name des Belegs für die Meldung und das Datum im Namen (optional)."
         }
       }
     },

@@ -250,26 +250,84 @@ Garage needs the small package `pypdf`, which Home Assistant installs by itself.
 
 ## Receipts by folder or automation
 
-For every vehicle with the fuel log switched on, Garage creates a folder `/config/garage_receipts/<vehicle name>/` (on Home Assistant OS
-reachable with the Samba or File editor add-on). Put a receipt there (PDF, JPG or PNG) and within 5 minutes it is read like in the form and
-added to the fuel log. The folder tells Garage which vehicle it belongs to.
+Garage can read receipts on its own. There are two ways to hand them over: **a folder** (drop a file) or **the service `garage.import_receipt`** (from an automation).
+Both need the fuel log to be switched on for the vehicle (*Edit → Fuel log*) and the vehicle to have an odometer reading.
+
+### Way 1: a folder per vehicle
+
+For every vehicle with the fuel log on, Garage creates `/config/garage_receipts/<vehicle name>/`. Put a PDF, JPG or PNG there and within 5 minutes it is read like in the
+form and added to the fuel log. The folder tells Garage which vehicle the receipt belongs to.
+
+How to get a file into the folder:
+
+- **Home Assistant OS:** install the add-on **Samba share** (or *File editor* / *Studio Code Server*). The folder then shows up as `config/garage_receipts/<vehicle>` in
+  Windows Explorer, on the Mac, or in the add-on's file browser. Copy the receipt there.
+- **Tankstar and other portals:** download the PDF as usual and move it into the folder. No mail needed.
+- **From your phone:** the Companion app cannot write into `/config` directly. Use Samba from the phone's file manager, or use the **Read receipt** button in the card.
+
+What happens next:
 
 - **Done files** move to `erledigt/`, **unreadable ones** to `fehler/` (inside the vehicle's folder). A receipt that is already in the fuel log (same date, liters and price) is not added twice.
-- **The odometer is not on the receipt.** The stop gets the vehicle's current odometer reading and the note "odometer estimated", so you can correct it in the fuel log. A vehicle without a reading gets no import.
-- **Nothing is added** if date, liters or price are missing. Garage then tells you in a Home Assistant notification. Pictures need text recognition or the AI setting, see above.
+- **The odometer is not on the receipt.** The stop gets the vehicle's current odometer reading and the note "odometer estimated", so you can correct it in the fuel log.
+- **Nothing is added** if liters or price are missing (the date falls back to the file name, then to the file's date). Garage tells you in a Home Assistant notification. Pictures need the text recognition or the AI setting, see [Fuel receipts](#fuel-receipts).
 - Every file creates a notification and fires the event `garage_receipt_imported` (`vehicle`, `file`, `result` = `imported`, `duplicate` or `failed`).
 
-The service `garage.import_receipt` does the same for one file anywhere in `/config` (or a folder from `allowlist_external_dirs`). It leaves the file where it is:
+### Way 2: the service
 
 ```yaml
 action: garage.import_receipt
 data:
-  vehicle: Passat
-  file: /config/www/receipts/pace-2026-12-16.pdf
+  vehicle: Passat            # name, plate or ID
+  file: /config/www/receipts/pace-2026-12-16.pdf   # a file under /config, or in a folder from allowlist_external_dirs
 ```
 
-**Receipts from e-mail (for example PACE Drive):** Garage does not fetch mail. Something has to save the PDF attachments into the vehicle's folder, for example a
-mail rule or an add-on that stores attachments. Once the file is in the folder, the rest is automatic.
+The file stays where it is. Instead of `file` you can pass the receipt itself as Base64 text in `data` (and a `filename`). That is what the mail example below uses.
+
+### Receipts from e-mail (for example PACE Drive)
+
+Garage does not fetch mail itself, but Home Assistant's own **IMAP** integration can hand the attachment over. Set up the IMAP integration for the mailbox that gets the receipts
+(*Settings → Devices & services → Add integration → IMAP*), then create an automation like this. It is an **example that was not tested against a real PACE Drive mail**:
+the sender, the `part` names and the vehicle have to be adjusted, and the first runs are worth watching in the automation's trace.
+
+```yaml
+alias: PACE Drive receipt to Garage
+triggers:
+  - trigger: event
+    event_type: imap_content
+    event_data:
+      sender: "no-reply@pace.example"        # the real sender address of the receipt mail
+actions:
+  - repeat:
+      for_each: >-
+        {{ trigger.event.data['parts'].items()
+           | selectattr('1.content_type', 'eq', 'application/pdf')
+           | map(attribute='0') | list }}
+      sequence:
+        - action: imap.fetch_part
+          data:
+            entry: "{{ trigger.event.data['entry_id'] }}"
+            uid: "{{ trigger.event.data['uid'] }}"
+            part: "{{ repeat.item }}"
+          response_variable: pdf
+        - action: garage.import_receipt
+          data:
+            vehicle: Passat
+            data: "{{ pdf['part_data'] }}"
+            filename: "pace-{{ trigger.event.data['uid'] }}.pdf"
+```
+
+If that does not work out, use a mail rule or an add-on that saves attachments into `/config/garage_receipts/<vehicle>/`, and way 1 does the rest.
+
+### If nothing happens
+
+| Symptom | What to check |
+| --- | --- |
+| No folder appears | The fuel log must be on for the vehicle. Reload the integration or restart Home Assistant once after updating. |
+| The file stays in the folder | Wait up to 5 minutes, or run the service `garage.scan_receipts` (Developer tools → Actions). |
+| The file is in `fehler/` | See the notification: liters or price not found, no odometer reading, or the file is too large (limit 3 MB) or not a PDF/JPG/PNG. A picture-only receipt needs the AI setting. |
+| The file is in `erledigt/` but there is no new stop | It was a duplicate (same date, liters and price), see the notification. |
+| `garage.import_receipt` says the path is not allowed | Move the file under `/config`, or add the folder to `allowlist_external_dirs` in `configuration.yaml`. |
+| The odometer of an imported stop is wrong | Expected, the receipt has none. Tap the stop in the fuel log and correct it. |
 
 ## Events and notifications
 

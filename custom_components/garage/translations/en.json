@@ -152,6 +152,14 @@
         "file": {
           "name": "File",
           "description": "Path of the file, under /config or in a folder allowed by allowlist_external_dirs."
+        },
+        "data": {
+          "name": "Data (Base64)",
+          "description": "The receipt itself as Base64 text, instead of a file. For mail attachments, see the README."
+        },
+        "filename": {
+          "name": "File name",
+          "description": "Name of the receipt, used for the notification and the date in the name (optional)."
         }
       }
     },

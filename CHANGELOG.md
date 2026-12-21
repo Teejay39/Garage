@@ -3,7 +3,7 @@
 ## 0.9.0
 
 - **New:** **Receipts by folder.** Garage creates `/config/garage_receipts/<vehicle>/` for every vehicle with the fuel log on. PDFs and photos put there are read every 5 minutes and added to the fuel log. Done files move to `erledigt/`, unreadable ones to `fehler/`, duplicates are skipped. The odometer is not on a receipt, so the current reading is used and noted ("odometer estimated").
-- **New:** Services `garage.import_receipt` (`vehicle`, `file`) and `garage.scan_receipts`, and the event `garage_receipt_imported`. Every file also creates a Home Assistant notification.
+- **New:** Services `garage.import_receipt` (`vehicle`, plus `file` or the receipt as Base64 in `data`, so a mail attachment from the IMAP integration can be passed on) and `garage.scan_receipts`, and the event `garage_receipt_imported`. Every file also creates a Home Assistant notification.
 
 ## 0.8.0
 

@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from homeassistant.components import persistent_notification
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from .fuel import RECEIPT_MAX_BYTES
 from .receipt import ai_extract, read_receipt
@@ -56,9 +57,29 @@ def _notify(hass: HomeAssistant, vehicle: dict[str, Any], text: str) -> None:
 
 async def async_import_file(hass: HomeAssistant, mgr: Any, vehicle: dict[str, Any], path: Path, move: bool) -> str:
     """Eine Datei einlesen. Gibt "imported", "duplicate" oder "failed" zurück und meldet das Ergebnis in HA."""
-    outcome, message, entry = "failed", "", None
+    outcome = "failed"
     try:
         raw, mtime = await hass.async_add_executor_job(_read, path)
+        outcome = await async_import_bytes(hass, mgr, vehicle, raw, path.name, mtime)
+    except Exception:  # noqa: BLE001  (Datei nicht lesbar oder zu groß)
+        _LOGGER.debug("Beleg %s nicht lesbar", path, exc_info=True)
+        _notify(hass, vehicle, f"{path.name}: not a readable receipt (or too large).")
+        hass.bus.async_fire(EVENT, {"vehicle": vehicle["name"], "file": path.name, "result": "failed", "entry": None})
+    if move:
+        await hass.async_add_executor_job(_move, path, FAILED if outcome == "failed" else DONE)
+    return outcome
+
+
+async def async_import_bytes(
+    hass: HomeAssistant, mgr: Any, vehicle: dict[str, Any], raw: bytes, name: str, mtime: str | None = None
+) -> str:
+    """Einen Beleg aus Bytes einlesen und eintragen. Meldet das Ergebnis in HA (Benachrichtigung und Ereignis)."""
+    path = Path(name)
+    outcome, message, entry = "failed", "", None
+    try:
+        if len(raw) > RECEIPT_MAX_BYTES:
+            raise ValueError("too_large")
+        mtime = mtime or dt_util.now().date().isoformat()
         result = await hass.async_add_executor_job(read_receipt, raw, path.name)
         images = result.pop("images", [])
         if images and mgr.receipt_ai_entity:
@@ -96,8 +117,6 @@ async def async_import_file(hass: HomeAssistant, mgr: Any, vehicle: dict[str, An
     except Exception:  # noqa: BLE001  (defekte Datei, zu groß, kein Beleg)
         _LOGGER.debug("Beleg %s nicht lesbar", path, exc_info=True)
         message = f"{path.name}: not a readable receipt (or too large)."
-    if move:
-        await hass.async_add_executor_job(_move, path, FAILED if outcome == "failed" else DONE)
     _notify(hass, vehicle, message)
     hass.bus.async_fire(EVENT, {"vehicle": vehicle["name"], "file": path.name, "result": outcome, "entry": entry})
     return outcome

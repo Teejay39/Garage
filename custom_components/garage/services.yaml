@@ -126,8 +126,15 @@ import_receipt:
       selector:
         text:
     file:
-      required: true
       example: /config/garage_receipts/Passat/beleg.pdf
+      selector:
+        text:
+    data:
+      selector:
+        text:
+          multiline: true
+    filename:
+      example: beleg.pdf
       selector:
         text:
 
