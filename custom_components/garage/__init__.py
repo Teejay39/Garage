@@ -203,7 +203,6 @@ async def ws_save_fuel(hass, connection, msg):
 async def ws_parse_receipt(hass, connection, msg):
     """Beleg lesen und die gefundenen Werte zurückgeben. Gespeichert wird nichts, die Karte füllt nur das Formular."""
     import base64
-    import binascii
 
     from .receipt import ai_extract, read_receipt
 
