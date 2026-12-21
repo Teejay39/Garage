@@ -881,3 +881,44 @@ async def test_receipt_photo_goes_to_the_ai_only_when_switched_on(hass, hass_ws_
 async def _settings(hass, client, msg_id, settings):
     await client.send_json({"id": msg_id, "type": "garage/save_settings", "settings": settings})
     return await client.receive_json()
+
+
+async def test_receipt_inbox_imports_and_sorts_files(hass, monkeypatch, tmp_path):
+    from pathlib import Path
+
+    from custom_components.garage import inbox
+
+    monkeypatch.setattr(inbox, "INBOX", str(tmp_path / "receipts"))  # frischer Ordner, nicht das Testverzeichnis von HA
+    await setup_entry(hass)
+    vid = await add_vehicle(hass, odometer=50000, fuel={"enabled": True})
+    other = await add_vehicle(hass, name="Golf")  # ohne Tankbuch: bekommt keinen Ordner
+    base = Path(hass.config.path(inbox.INBOX))
+    reads = {"a.pdf": {"date": "2026-12-16", "liters": 40.0, "price": 72.5, "images": []},
+             "b.pdf": {"date": "2026-12-16", "liters": 40.0, "price": 72.5, "images": []},  # dasselbe noch einmal
+             "c.pdf": {"liters": 30.0, "images": []}}  # Preis fehlt
+    monkeypatch.setattr(inbox, "read_receipt", lambda raw, name: dict(reads[name]))
+    await inbox.async_scan(hass, hass.data[DOMAIN])  # legt nur die Ordner an
+    folder = base / "Passat"
+    assert folder.is_dir() and not (base / "Golf").exists() and other
+    events = async_capture_events(hass, inbox.EVENT)
+    for name in reads:
+        (folder / name).write_bytes(b"%PDF-1.4 x")
+    assert await inbox.async_scan(hass, hass.data[DOMAIN]) == 3
+    await hass.async_block_till_done()
+
+    log = hass.data[DOMAIN].vehicles[vid]["fuel_log"]
+    assert len(log) == 1 and log[0]["km"] == 50000 and log[0]["liters"] == 40.0 and "estimated" in log[0]["note"]
+    assert sorted(p.name for p in (folder / "erledigt").iterdir()) == ["a.pdf", "b.pdf"]
+    assert [p.name for p in (folder / "fehler").iterdir()] == ["c.pdf"]
+    assert sorted(e.data["result"] for e in events) == ["duplicate", "failed", "imported"]
+
+
+async def test_import_receipt_service_checks_path(hass):
+    await setup_entry(hass)
+    await add_vehicle(hass, odometer=1000, fuel={"enabled": True})
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "import_receipt", {"vehicle": "Passat", "file": "/etc/passwd"}, blocking=True)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN, "import_receipt", {"vehicle": "Passat", "file": hass.config.path("fehlt.pdf")}, blocking=True
+        )

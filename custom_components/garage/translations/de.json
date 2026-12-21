@@ -140,6 +140,24 @@
           "description": "Optional, z. B. die Tankstelle."
         }
       }
+    },
+    "import_receipt": {
+      "name": "Beleg einlesen",
+      "description": "Liest eine Belegdatei (PDF oder Foto) und trägt sie ins Tankbuch ein. Der Kilometerstand steht nicht auf dem Beleg: es gilt der aktuelle Stand, in der Notiz markiert.",
+      "fields": {
+        "vehicle": {
+          "name": "Fahrzeug",
+          "description": "Name, Kennzeichen oder ID."
+        },
+        "file": {
+          "name": "Datei",
+          "description": "Pfad der Datei, unter /config oder in einem mit allowlist_external_dirs erlaubten Ordner."
+        }
+      }
+    },
+    "scan_receipts": {
+      "name": "Beleg-Ordner prüfen",
+      "description": "Liest neue Dateien in den Beleg-Ordnern (/config/garage_receipts/<Fahrzeug>/) sofort. Das passiert auch alle 5 Minuten."
     }
   }
 }

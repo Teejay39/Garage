@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+
+- **New:** **Receipts by folder.** Garage creates `/config/garage_receipts/<vehicle>/` for every vehicle with the fuel log on. PDFs and photos put there are read every 5 minutes and added to the fuel log. Done files move to `erledigt/`, unreadable ones to `fehler/`, duplicates are skipped. The odometer is not on a receipt, so the current reading is used and noted ("odometer estimated").
+- **New:** Services `garage.import_receipt` (`vehicle`, `file`) and `garage.scan_receipts`, and the event `garage_receipt_imported`. Every file also creates a Home Assistant notification.
+
 ## 0.8.0
 
 - **New:** **Warnings for odd fuel stops.** After saving a fuel stop the card shows a hint (the stop is saved anyway) when the odometer is lower than at a neighbouring stop or jumps by more than 3,000 km, when the consumption is more than 1.5 times or less than 0.6 times your average (often a missed stop), or when the price per liter looks off (below 0.5 or above 4.0, or more than 40 % away from the last stop). The WebSocket answer of `garage/save_fuel` has a `warnings` list.

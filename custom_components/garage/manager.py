@@ -1,6 +1,7 @@
 """Garage: Fahrzeuge, Kilometerstand, Fälligkeiten, Erinnerungen."""
 from __future__ import annotations
 
+import asyncio
 import copy
 import logging
 from datetime import date, datetime
@@ -275,6 +276,7 @@ class GarageManager:
         self.history: list[dict[str, Any]] = []
         self._unsub_entities = None
         self._structure: tuple | None = None
+        self.inbox_lock = asyncio.Lock()
 
     # ---------- Einstellungen ----------
     def _opt(self, key: str, default: Any) -> Any:

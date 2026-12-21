@@ -453,6 +453,35 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             }
         ),
     )
+
+    async def handle_import_receipt(call: ServiceCall) -> None:
+        from .inbox import async_import_file
+
+        vehicle = find(call)
+        path = Path(call.data["file"])
+        if not hass.config.is_allowed_path(str(path)):
+            raise ServiceValidationError(
+                f"Der Pfad {path} ist nicht erlaubt. Lege die Datei unter /config ab oder erlaube den Ordner mit allowlist_external_dirs."
+            )
+        if not await hass.async_add_executor_job(path.is_file):
+            raise ServiceValidationError(f"Die Datei {path} gibt es nicht.")
+        async with _manager(hass).inbox_lock:
+            outcome = await async_import_file(hass, _manager(hass), vehicle, path, move=False)
+        if outcome == "failed":
+            raise ServiceValidationError("Der Beleg konnte nicht eingetragen werden (Details in der HA-Benachrichtigung).")
+
+    async def handle_scan_receipts(call: ServiceCall) -> None:
+        from .inbox import async_scan
+
+        await async_scan(hass, _manager(hass))
+
+    hass.services.async_register(
+        DOMAIN,
+        "import_receipt",
+        handle_import_receipt,
+        schema=vol.Schema({vol.Required("vehicle"): cv.string, vol.Required("file"): cv.string}),
+    )
+    hass.services.async_register(DOMAIN, "scan_receipts", handle_scan_receipts, schema=vol.Schema({}))
     return True
 
 
@@ -468,6 +497,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     entry.async_on_unload(async_track_time_interval(hass, mgr.async_maintenance, timedelta(minutes=15)))
     await mgr.async_maintenance()  # übernimmt auch die aktuellen Werte der Kilometer-Helfer
+
+    from .inbox import async_scan
+
+    async def scan(_now=None) -> None:
+        await async_scan(hass, mgr)
+
+    entry.async_on_unload(async_track_time_interval(hass, scan, timedelta(minutes=5)))
+    hass.async_create_background_task(scan(), "garage_receipt_scan")  # Ordner gleich nach dem Start anlegen und prüfen
     return True
 
 

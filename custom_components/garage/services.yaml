@@ -117,3 +117,18 @@ add_fuel:
     note:
       selector:
         text:
+
+import_receipt:
+  fields:
+    vehicle:
+      required: true
+      example: Passat
+      selector:
+        text:
+    file:
+      required: true
+      example: /config/garage_receipts/Passat/beleg.pdf
+      selector:
+        text:
+
+scan_receipts:

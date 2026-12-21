@@ -140,6 +140,24 @@
           "description": "Optional, e.g. the station."
         }
       }
+    },
+    "import_receipt": {
+      "name": "Import receipt",
+      "description": "Reads a receipt file (PDF or photo) and adds it to the fuel log. The odometer is not on the receipt, so the current reading is used and marked in the note.",
+      "fields": {
+        "vehicle": {
+          "name": "Vehicle",
+          "description": "Name, plate or ID."
+        },
+        "file": {
+          "name": "File",
+          "description": "Path of the file, under /config or in a folder allowed by allowlist_external_dirs."
+        }
+      }
+    },
+    "scan_receipts": {
+      "name": "Check receipt folders",
+      "description": "Reads new files in the receipt folders (/config/garage_receipts/<vehicle>/) right now. This also happens every 5 minutes."
     }
   }
 }

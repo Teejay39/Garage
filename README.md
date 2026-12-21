@@ -206,6 +206,8 @@ The exact IDs depend on your language and the vehicle name, check **Settings →
 | --- | --- |
 | `garage.set_odometer` | Records the odometer of a vehicle (`vehicle`: name, plate or ID; `km`) |
 | `garage.set_insurance_start` | Confirms the odometer reading at the start of the insurance year (`vehicle`, `km`) and recalculates the annual mileage |
+| `garage.import_receipt` | Reads a receipt file (`vehicle`, `file`) and adds it to the fuel log, see [Receipts by folder or automation](#receipts-by-folder-or-automation) |
+| `garage.scan_receipts` | Reads new files in the receipt folders right now |
 | `garage.complete_item` | Marks an item as done: `item` is `TÜV`, `Service`, `Tires`, `Insurance`, the name of a tire set or of a custom item. For new tires `next_date` is the date they were made. Optional `date`, `km`, `next_date`, `next_km`, `cost`, `note` |
 
 Example, from an automation that runs when you fill up and enter the odometer in the app:
@@ -245,6 +247,29 @@ Photos (JPG and PNG) are shrunk in the browser before they are sent. They are al
 | Other apps | date, liters and total if the PDF contains text like the above |
 
 Garage needs the small package `pypdf`, which Home Assistant installs by itself.
+
+## Receipts by folder or automation
+
+For every vehicle with the fuel log switched on, Garage creates a folder `/config/garage_receipts/<vehicle name>/` (on Home Assistant OS
+reachable with the Samba or File editor add-on). Put a receipt there (PDF, JPG or PNG) and within 5 minutes it is read like in the form and
+added to the fuel log. The folder tells Garage which vehicle it belongs to.
+
+- **Done files** move to `erledigt/`, **unreadable ones** to `fehler/` (inside the vehicle's folder). A receipt that is already in the fuel log (same date, liters and price) is not added twice.
+- **The odometer is not on the receipt.** The stop gets the vehicle's current odometer reading and the note "odometer estimated", so you can correct it in the fuel log. A vehicle without a reading gets no import.
+- **Nothing is added** if date, liters or price are missing. Garage then tells you in a Home Assistant notification. Pictures need text recognition or the AI setting, see above.
+- Every file creates a notification and fires the event `garage_receipt_imported` (`vehicle`, `file`, `result` = `imported`, `duplicate` or `failed`).
+
+The service `garage.import_receipt` does the same for one file anywhere in `/config` (or a folder from `allowlist_external_dirs`). It leaves the file where it is:
+
+```yaml
+action: garage.import_receipt
+data:
+  vehicle: Passat
+  file: /config/www/receipts/pace-2026-12-16.pdf
+```
+
+**Receipts from e-mail (for example PACE Drive):** Garage does not fetch mail. Something has to save the PDF attachments into the vehicle's folder, for example a
+mail rule or an add-on that stores attachments. Once the file is in the folder, the rest is automatic.
 
 ## Events and notifications
 
