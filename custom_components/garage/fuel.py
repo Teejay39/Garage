@@ -113,7 +113,7 @@ def fuel_view(enabled: bool, log: list[dict[str, Any]], recent: int = FUEL_RECEN
 
 
 # ---------------------------- Belege (PDF) einlesen ----------------------------
-RECEIPT_MAX_BYTES = 5_000_000
+RECEIPT_MAX_BYTES = 3_000_000  # als Base64 bleibt das unter dem 4-MB-Limit des HA-WebSockets
 RECEIPT_MAX_PAGES = 3
 RECEIPT_MAX_IMAGES = 4
 
