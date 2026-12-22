@@ -36,6 +36,7 @@ def fuel_entry(raw: dict[str, Any], entry_id: str | None = None) -> dict[str, An
         "liters": round(liters, 2),
         "price": round(price, 2) if price is not None else None,
         "full": raw.get("full") is not False,
+        "missed": raw.get("missed") is True,
         "note": str(raw.get("note") or "").strip()[:200],
     }
 
@@ -65,6 +66,11 @@ def fuel_stats(log: list[dict[str, Any]]) -> dict[str, Any]:
     liters = 0.0
     cost: float | None = 0.0
     for entry in entries:
+        if entry.get("missed"):
+            # Davor fehlt ein Tankstopp: Der Abstand bis hierher ist nicht zu berechnen und bleibt außen vor.
+            prev_full = entry if entry["full"] else None
+            liters, cost = 0.0, 0.0
+            continue
         if prev_full is None:
             if entry["full"]:
                 prev_full = entry
@@ -108,10 +114,14 @@ PRICE_L_RANGE = (0.5, 4.0)  # Literpreis in Währungseinheiten, außerhalb davon
 PRICE_L_DEVIATION = 0.4  # und mehr als 40 % Abweichung vom letzten Literpreis
 
 
-def fuel_warnings(before: list[dict[str, Any]], entry: dict[str, Any]) -> list[str]:
+TANK_TOLERANCE = 1.05  # ein paar Prozent mehr als das Tankvolumen sind normal (Zapfpistole, Tankvolumen ist nur ein Richtwert)
+TANK_LITERS_MAX = 500
+
+
+def fuel_warnings(before: list[dict[str, Any]], entry: dict[str, Any], tank: float | None = None) -> list[str]:
     """Hinweise zu einem neuen oder geänderten Tankstopp. Gespeichert wird er trotzdem, die Karte zeigt nur den Hinweis.
 
-    `before` ist das Tankbuch ohne diesen Eintrag. Codes: km_lower, km_jump, l100_high, l100_low, price_odd.
+    `before` ist das Tankbuch ohne diesen Eintrag. Codes: km_lower, km_jump, l100_high, l100_low, price_odd, over_tank (nur mit Tankvolumen).
     """
     others = [e for e in sort_log(before) if e["id"] != entry["id"]]
     found: list[str] = []
@@ -132,6 +142,9 @@ def fuel_warnings(before: list[dict[str, Any]], entry: dict[str, Any]) -> list[s
         elif now < base * CONSUMPTION_LOW:
             found.append("l100_low")
 
+    if tank and entry["liters"] > tank * TANK_TOLERANCE:
+        found.append("over_tank")
+
     if entry["price"] is not None:
         per_l = entry["price"] / entry["liters"]
         priced = [e for e in others if e["price"] is not None]
@@ -143,16 +156,37 @@ def fuel_warnings(before: list[dict[str, Any]], entry: dict[str, Any]) -> list[s
     return found
 
 
-def fuel_view(enabled: bool, log: list[dict[str, Any]], recent: int = FUEL_RECENT) -> dict[str, Any]:
+def tank_liters(raw: Any) -> float | None:
+    """Tankvolumen eines Fahrzeugs in Litern (optional)."""
+    value = _float(raw, 1, TANK_LITERS_MAX)
+    return round(value, 1) if value is not None else None
+
+
+def rest_before(entry: dict[str, Any], tank: float | None) -> float | None:
+    """Geschätzte Restmenge im Tank vor einem Volltanken: Tankvolumen minus getankte Liter.
+
+    Nur für Volltankungen und nur mit Tankvolumen; ein Richtwert, weil das Tankvolumen selbst nur ein Richtwert ist.
+    """
+    if not tank or not entry["full"] or entry["liters"] > tank * TANK_TOLERANCE:
+        return None
+    return round(max(tank - entry["liters"], 0), 1)
+
+
+def fuel_view(
+    enabled: bool, log: list[dict[str, Any]], recent: int = FUEL_RECENT, tank: float | None = None
+) -> dict[str, Any]:
     """Was die Karte über das Tankbuch braucht: Kennzahlen und die letzten Tankstopps (neueste zuerst)."""
     stats = fuel_stats(log)
     per_entry = stats.pop("per_entry")
     entries = [
         {**e, "l_100km": per_entry.get(e["id"]),
-         "price_l": round(e["price"] / e["liters"], 3) if e["price"] is not None else None}
+         "price_l": round(e["price"] / e["liters"], 3) if e["price"] is not None else None,
+         "rest_l": rest_before(e, tank)}
         for e in reversed(sort_log(log)[-recent:])
     ]
-    return {"enabled": enabled, **stats, "recent": entries}
+    avg = stats["avg_l_100km"]
+    range_km = round(tank / avg * 100, -1) if tank and avg else None  # grob auf 10 km, es ist eine Schätzung
+    return {"enabled": enabled, **stats, "tank_liters": tank, "range_km": int(range_km) if range_km else None, "recent": entries}
 
 
 # ---------------------------- Belege (PDF) einlesen ----------------------------

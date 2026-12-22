@@ -30,6 +30,7 @@ The card and the notifications are available in **English and German**, and more
   Or type the reading into the card, or call a service from an automation
 - **Fuel log** (optional, per vehicle): log each fuel stop with odometer, liters and price. Garage works out the consumption
   from one full tank to the next (l/100 km, last stop and average) and the fuel cost per 100 km. The odometer is updated too
+- **Tank size** (optional, per vehicle): shows the estimated range on a full tank and the estimated amount left before each refuelling, and warns when more liters are logged than fit in the tank. A **"missed a fuel stop"** switch on a stop keeps a forgotten stop from skewing the average
 - **Plausibility hints:** a fuel stop that looks odd (odometer goes down or jumps, very high or low consumption, strange price per liter) is saved, but the card tells you to check it
 - **CSV export:** the fuel log and the history of a vehicle can be downloaded as a CSV file for Excel or LibreOffice
 - **Backup:** all data is stored in Home Assistant's own storage, so it is part of every normal Home Assistant backup. No extra export needed
@@ -195,7 +196,7 @@ For every vehicle Garage creates a device with:
 | `sensor.<vehicle>_next_due` | Days until the next item is due (negative = overdue) |
 | `sensor.<vehicle>_items_due_or_overdue` | Number of items that are soon or overdue |
 | `sensor.<vehicle>_insurance_km_remaining` | Kilometres left in the policy year (only with insurance and a limit) |
-| `sensor.<vehicle>_average_consumption` | Average consumption in l/100 km (only with the fuel log switched on) |
+| `sensor.<vehicle>_average_consumption` | Average consumption in l/100 km (only with the fuel log switched on). Attributes `tank_liters` and `estimated_range_km` once a tank size is set |
 | `sensor.<vehicle>_average_fuel_cost` | Fuel cost per 100 km, in your Home Assistant currency (only with the fuel log switched on) |
 | `sensor.<vehicle>_costs_this_year` | Sum of the costs in the history for the current calendar year, with the total and the last 12 months as attributes |
 | `binary_sensor.<vehicle>_needs_attention` | On when anything is soon or overdue |
@@ -208,6 +209,7 @@ The exact IDs depend on your language and the vehicle name, check **Settings →
 | --- | --- |
 | `garage.set_odometer` | Records the odometer of a vehicle (`vehicle`: name, plate or ID; `km`) |
 | `garage.set_insurance_start` | Confirms the odometer reading at the start of the insurance year (`vehicle`, `km`) and recalculates the annual mileage |
+| `garage.add_fuel` | Adds a fuel stop (`vehicle`, `km`, `liters`; optional `date`, `price`, `full`, `missed`, `note`). `missed: true` means a stop before this one was forgotten, so that stretch is left out of the consumption |
 | `garage.import_receipt` | Reads a receipt file (`vehicle`, `file`) and adds it to the fuel log, see [Receipts by folder or automation](#receipts-by-folder-or-automation) |
 | `garage.scan_receipts` | Reads new files in the receipt folders right now |
 | `garage.complete_item` | Marks an item as done: `item` is `TÜV`, `Service`, `Tires`, `Insurance`, the name of a tire set or of a custom item. For new tires `next_date` is the date they were made. Optional `date`, `km`, `next_date`, `next_km`, `cost`, `note` |

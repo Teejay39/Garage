@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0
+
+- **New:** **Tank size** per vehicle (optional, in the vehicle form under *Fuel log*). Without it everything works as before.
+- **New:** With the tank size the fuel log shows the **estimated range** on a full tank (tank size divided by your average consumption, rounded to 10 km) and, for every full tank, the **estimated amount left before refuelling** (tank size minus the liters you filled in). Both are estimates, the card says so. The consumption sensor has the new attributes `tank_liters` and `estimated_range_km`.
+- **New:** **Warning** after saving a stop with more liters than fit in the tank (5 % tolerance). The stop is saved anyway.
+- **New:** **"I missed a fuel stop before this one"** in the fuel stop form (and `missed` in `garage.add_fuel` and `garage/save_fuel`). The consumption of that stretch is left out, so a forgotten stop no longer skews the average. The next full tank starts a new stretch from there.
+- Note: a half-empty tank before a full fill never skewed the consumption, it is worked out from one full tank to the next. Only a partial fill logged as "full tank" or a forgotten stop did, and the new switch covers the second case.
+
 ## 0.10.0
 
 - **New:** All-season tires in the tire change. In the vehicle form you choose what you drive in summer, summer or all-season tires. They alternate with the winter tires, so the change reminders work as before and say "all-season tires" instead of "summer tires".

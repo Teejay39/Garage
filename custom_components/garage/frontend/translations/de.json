@@ -223,5 +223,13 @@
   "set_receipt_ai": "Belege mit KI lesen",
   "set_receipt_ai_off": "Aus",
   "set_receipt_ai_hint": "Für Belege, die nur ein Bild sind (Foto oder Bild-PDF). Wähle eine AI-Task-Entität aus Home Assistant. Das Bild des Belegs geht dann an den Anbieter dieser Integration. Aus = es wird nichts weitergegeben.",
-  "fuel_f_date_short": "Datum"
+  "fuel_f_date_short": "Datum",
+  "fuel_range": "Reichweite ca. {n} (geschätzt)",
+  "fuel_rest": "Rest vorher ca. {n} L (geschätzt)",
+  "fuel_missed_tag": "Tankstopp davor fehlt",
+  "fuel_f_missed": "Davor habe ich einen Tankstopp vergessen",
+  "fuel_missed_hint": "Dann wird der Verbrauch bis zu diesem Eintrag nicht berechnet und verfälscht den Durchschnitt nicht.",
+  "f_fuel_tank": "Tankvolumen (Liter, optional)",
+  "f_fuel_tank_hint": "Damit zeigt Garage die geschätzte Reichweite und die geschätzte Restmenge vor dem Tanken und warnt, wenn mehr Liter eingetragen sind, als in den Tank passen.",
+  "fuel_warn_over_tank": "Es sind mehr Liter eingetragen, als in den Tank passen. Bitte die Liter prüfen, oder das Tankvolumen des Fahrzeugs, oder ob ein Eintrag vergessen wurde."
 }

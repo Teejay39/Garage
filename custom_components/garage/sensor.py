@@ -218,6 +218,8 @@ class FuelConsumptionSensor(GarageSensor):
             "km_tracked": stats["km_tracked"],
             "total_liters": stats["total_liters"],
             "fuel_stops": stats["count"],
+            "tank_liters": stats["tank_liters"],
+            "estimated_range_km": stats["range_km"],
             "last_fuel_date": last["date"] if last else None,
         }
 

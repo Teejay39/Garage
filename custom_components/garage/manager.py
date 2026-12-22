@@ -48,7 +48,7 @@ from .const import (
     TIRE_AGE_LEAD_DAYS,
     TIRE_LEAD_DAYS,
 )
-from .fuel import FUEL_MAX, clean_log, fuel_entry, fuel_view, fuel_warnings, sort_log
+from .fuel import FUEL_MAX, clean_log, tank_liters, fuel_entry, fuel_view, fuel_warnings, sort_log
 from .i18n import build_notification, item_label, resolve_language
 from .logic import (
     add_months,
@@ -186,7 +186,7 @@ def new_vehicle() -> dict[str, Any]:
         },
         "custom": [],
         "tire_sets": [],
-        "fuel": {"enabled": False},
+        "fuel": {"enabled": False, "tank_liters": None},
         "fuel_log": [],
         "notified": {},
     }
@@ -218,7 +218,10 @@ def normalize(raw: dict[str, Any], existing: dict[str, Any] | None = None) -> di
         if isinstance(e, dict) and parse_date(e.get("d")) and e.get("km") is not None
     ]
     vehicle["notified"] = dict(base.get("notified") or {})
-    vehicle["fuel"] = {"enabled": _bool(section("fuel").get("enabled"), False)}
+    vehicle["fuel"] = {
+        "enabled": _bool(section("fuel").get("enabled"), False),
+        "tank_liters": tank_liters(section("fuel").get("tank_liters")),
+    }
     vehicle["fuel_log"] = clean_log(base.get("fuel_log"))
 
     tuv = section("tuv")
@@ -674,7 +677,7 @@ class GarageManager:
             "config": {
                 k: vehicle[k] for k in ("tuv", "service", "tires", "insurance", "custom", "tire_sets")
             },
-            "fuel": fuel_view(vehicle["fuel"]["enabled"], vehicle["fuel_log"]),
+            "fuel": fuel_view(vehicle["fuel"]["enabled"], vehicle["fuel_log"], tank=vehicle["fuel"]["tank_liters"]),
         }
 
     def snapshot(self) -> dict[str, Any]:
@@ -868,7 +871,7 @@ class GarageManager:
         entry = fuel_entry({"date": dt_util.now().date().isoformat(), **given}, entry_id)
         if entry is None:
             return None
-        warnings = fuel_warnings(log, entry)
+        warnings = fuel_warnings(log, entry, vehicle["fuel"]["tank_liters"])
         log = [e for e in log if e["id"] != entry["id"]] + [entry]
         vehicle["fuel_log"] = sort_log(log)[-FUEL_MAX:]
         odometer = vehicle["odometer"]
@@ -886,7 +889,7 @@ class GarageManager:
         return True
 
     def fuel_summary(self, vehicle: dict[str, Any]) -> dict[str, Any]:
-        return fuel_view(vehicle["fuel"]["enabled"], vehicle["fuel_log"], recent=1)
+        return fuel_view(vehicle["fuel"]["enabled"], vehicle["fuel_log"], recent=1, tank=vehicle["fuel"]["tank_liters"])
 
     # ---------- Benachrichtigungen ----------
     async def _async_notify(self, vehicle: dict[str, Any], item: dict[str, Any], kind: str) -> None:

@@ -114,6 +114,10 @@ add_fuel:
       default: true
       selector:
         boolean:
+    missed:
+      default: false
+      selector:
+        boolean:
     note:
       selector:
         text:
