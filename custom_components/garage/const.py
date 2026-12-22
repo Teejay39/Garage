@@ -37,6 +37,8 @@ EVENT_REMINDER = f"{DOMAIN}_reminder"
 
 PLATFORMS = ["sensor", "binary_sensor"]
 
-FRONTEND_VERSION = "0.9.0"
+FRONTEND_VERSION = "0.9.1"
 CARD_URL = "/garage_static/garage-card.js"
+# Unter /api/, weil der Service Worker von Home Assistant dort nie etwas zwischenspeichert
+LOADER_URL = "/api/garage/card.js"
 TEXTS_URL = "/garage_static/translations"

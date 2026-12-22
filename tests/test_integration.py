@@ -380,13 +380,27 @@ async def test_card_file_is_served_and_registered(hass, hass_client_no_auth):
 
     await setup_entry(hass)
     urls = hass.data[DATA_EXTRA_MODULE_URL].urls
-    assert any(u.startswith("/garage_static/garage-card.js?v=") for u in urls), urls
+    assert "/api/garage/card.js" in urls, urls  # eingetragen ist nur der Lader mit fester Adresse
     client = await hass_client_no_auth()
+    response = await client.get("/api/garage/card.js")
+    assert response.status == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert "/garage_static/garage-card.js?v=" in await response.text()
     response = await client.get("/garage_static/garage-card.js")
     assert response.status == 200
     assert "garage-card" in await response.text()
     response = await client.get("/garage_static/translations/de.json")
     assert response.status == 200
+
+
+async def test_websocket_version(hass, hass_ws_client):
+    from custom_components.garage.const import FRONTEND_VERSION
+
+    client = await hass_ws_client(hass)
+    await setup_entry(hass)
+    await client.send_json({"id": 1, "type": "garage/version"})
+    msg = await client.receive_json()
+    assert msg["success"] and msg["result"] == {"version": FRONTEND_VERSION}
 
 
 async def test_tuv_is_tied_to_the_month(hass, hass_ws_client, freezer):

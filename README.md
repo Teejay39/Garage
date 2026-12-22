@@ -63,7 +63,7 @@ The card and the notifications are available in **English and German**, and more
 2. Edit your dashboard → **Add card → Garage**
 3. In the card press **Add vehicle** and fill in what is relevant. Everything is optional, an item that is switched off or has no date is simply not shown.
 
-The card loads itself, no dashboard resource needs to be added.
+The card loads itself, no dashboard resource needs to be added. After an update, open pages (for example a wall tablet) reload themselves once, as soon as nobody is typing or editing; there is no need to clear the browser cache.
 
 ### Wide cards
 

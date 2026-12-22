@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1
+
+- **Fixed:** After an update the browser sometimes still showed the old card, because Home Assistant caches the start page together with the card address. Home Assistant now gets a tiny loader with a fixed address (`/api/garage/card.js`, never cached) that always points to the current card.
+- **New:** A page that is already open (for example a wall tablet) reloads itself once after a restart with a new version, but never while you are typing, a form is open, or the dashboard is being edited.
+
 ## 0.9.0
 
 - **New:** **Receipts by folder.** Garage creates `/config/garage_receipts/<vehicle>/` for every vehicle with the fuel log on. PDFs and photos put there are read every 5 minutes and added to the fuel log. Done files move to `erledigt/`, unreadable ones to `fehler/`, duplicates are skipped. The odometer is not on a receipt, so the current reading is used and noted ("odometer estimated").
