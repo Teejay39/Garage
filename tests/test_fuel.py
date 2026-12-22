@@ -196,3 +196,54 @@ def test_warnings_consumption_and_price():
 def test_warnings_ignore_own_old_version_when_editing():
     log = [stop(1, "2026-11-01", 1000, 40, 70), stop(2, "2026-11-15", 1700, 42, 73)]
     assert _w(log, id="f2", date="2026-11-15", km=1700, liters=42, price=73) == []
+
+
+def test_half_empty_tank_does_not_skew_consumption():
+    """Von voll zu voll: Egal wie leer der Tank war, es zählt nur, was seit dem letzten Volltanken verbraucht wurde."""
+    log = [
+        stop(1, "2026-11-01", 1000, 40),
+        stop(2, "2026-11-10", 1500, 30),  # Tank war halb leer: 30 l auf 500 km = 6 l/100 km
+        stop(3, "2026-11-20", 2000, 30),  # fast leer getankt, gleicher Verbrauch
+    ]
+    assert F.fuel_stats(log)["per_entry"] == {"f2": 6.0, "f3": 6.0}
+
+
+def test_missed_stop_leaves_that_stretch_out():
+    log = [
+        stop(1, "2026-11-01", 1000, 40),
+        stop(2, "2026-11-10", 1500, 30),  # 6,0
+        {**stop(3, "2026-11-20", 2500, 30), "missed": True},  # 1000 km, aber ein Stopp fehlt davor
+        stop(4, "2026-11-30", 3000, 30),  # 6,0
+    ]
+    stats = F.fuel_stats(log)
+    assert stats["per_entry"] == {"f2": 6.0, "f4": 6.0}
+    assert stats["avg_l_100km"] == 6.0 and stats["km_tracked"] == 1000
+    assert F.fuel_entry({"date": "2026-12-01", "km": 1, "liters": 1, "missed": True})["missed"] is True
+    assert F.fuel_entry({"date": "2026-12-01", "km": 1, "liters": 1})["missed"] is False
+
+
+def test_missed_partial_fill_waits_for_next_full_tank():
+    log = [
+        stop(1, "2026-11-01", 1000, 40),
+        {**stop(2, "2026-11-10", 1500, 10, full=False), "missed": True},
+        stop(3, "2026-11-20", 2000, 30),  # Basis fehlt: noch nichts rechenbar
+        stop(4, "2026-11-30", 2500, 30),
+    ]
+    assert F.fuel_stats(log)["per_entry"] == {"f4": 6.0}
+
+
+def test_tank_size_range_rest_and_warning():
+    log = [stop(1, "2026-11-01", 1000, 40), stop(2, "2026-11-10", 1500, 30), stop(3, "2026-11-20", 2000, 30, full=False)]
+    view = F.fuel_view(True, log, tank=50)
+    assert view["tank_liters"] == 50 and view["range_km"] == 830  # 50 l / 6 l/100 km = 833 km, auf 10 km gerundet
+    rest = {e["id"]: e["rest_l"] for e in view["recent"]}
+    assert rest == {"f1": 10.0, "f2": 20.0, "f3": None}  # Teilbetankung: keine Restmenge
+    assert "over_tank" not in F.fuel_warnings(log, stop(4, "2026-11-30", 2500, 52))  # 4 % drüber ist Toleranz
+    assert "over_tank" in F.fuel_warnings(log, stop(4, "2026-11-30", 2500, 60), 50)
+    assert "over_tank" not in F.fuel_warnings(log, stop(4, "2026-11-30", 2500, 60))  # ohne Tankvolumen nie
+
+
+def test_without_tank_size_nothing_changes():
+    view = F.fuel_view(True, [stop(1, "2026-11-01", 1000, 40), stop(2, "2026-11-10", 1500, 30)])
+    assert view["tank_liters"] is None and view["range_km"] is None and view["recent"][0]["rest_l"] is None
+    assert F.tank_liters("") is None and F.tank_liters(0) is None and F.tank_liters("55,5") is None

@@ -223,5 +223,13 @@
   "set_receipt_ai": "Read receipts with AI",
   "set_receipt_ai_off": "Off",
   "set_receipt_ai_hint": "For receipts that are only a picture (a photo or a picture PDF). Pick an AI Task entity from Home Assistant. The picture of the receipt then goes to the provider of that integration. Off = nothing is passed on.",
-  "fuel_f_date_short": "Date"
+  "fuel_f_date_short": "Date",
+  "fuel_range": "Range about {n} (estimated)",
+  "fuel_rest": "Left before about {n} L (estimated)",
+  "fuel_missed_tag": "Stop before missing",
+  "fuel_f_missed": "I missed a fuel stop before this one",
+  "fuel_missed_hint": "Then the consumption up to this entry is not worked out and does not skew the average.",
+  "f_fuel_tank": "Tank size (liters, optional)",
+  "f_fuel_tank_hint": "With it Garage shows the estimated range and the estimated amount left before refuelling, and warns when more liters are logged than fit in the tank.",
+  "fuel_warn_over_tank": "More liters are logged than fit in the tank. Check the liters, the tank size of the vehicle, or whether an entry is missing."
 }

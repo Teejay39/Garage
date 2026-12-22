@@ -985,3 +985,39 @@ async def test_old_tires_data_keeps_working(hass):
     vid = await add_vehicle(hass, odometer=1, tires={"enabled": True, "current": "summer"})
     tires = hass.data[DOMAIN].vehicles[vid]["tires"]
     assert tires["summer_type"] == "summer" and tires["year_round"] is False
+
+
+async def test_fuel_tank_size_range_warning_and_missed_stop(hass, hass_ws_client):
+    entry = await setup_entry(hass)
+    vid = await add_vehicle(hass, odometer=1000, fuel={"enabled": True, "tank_liters": "50"})
+    mgr = hass.data[DOMAIN]
+    assert mgr.vehicles[vid]["fuel"]["tank_liters"] == 50
+    client = await hass_ws_client(hass)
+
+    async def save(msg_id, **fields):
+        await client.send_json({"id": msg_id, "type": "garage/save_fuel", "vehicle_id": vid, "date": iso(0), **fields})
+        return await client.receive_json()
+
+    assert (await save(1, km=1000, liters=40))["success"]
+    second = await save(2, km=1500, liters=30)
+    assert second["result"]["warnings"] == []
+    over = await save(3, km=2000, liters=60)  # mehr als in den Tank passt
+    assert "over_tank" in over["result"]["warnings"]
+    await hass.async_block_till_done()
+
+    view = mgr.snapshot()["vehicles"][0]["fuel"]
+    assert view["tank_liters"] == 50 and view["range_km"] is not None
+    state = hass.states.get(entity_id(hass, entry, vid, "fuel_consumption"))
+    assert state.attributes["tank_liters"] == 50 and state.attributes["estimated_range_km"] == view["range_km"]
+
+    # "Tankstopp davor vergessen" nimmt diesen Abstand aus der Rechnung
+    gap = await save(4, km=4000, liters=40, missed=True)
+    assert gap["result"]["missed"] is True
+    stats = mgr.snapshot()["vehicles"][0]["fuel"]
+    assert stats["km_tracked"] == 1000  # 1000 -> 2000 zählt, 2000 -> 4000 nicht
+
+    # Das Tankvolumen bleibt beim Bearbeiten erhalten und lässt sich leeren
+    mgr.save_vehicle({"name": "Passat", "est_year_km": 12000}, vid)
+    assert mgr.vehicles[vid]["fuel"]["tank_liters"] == 50
+    mgr.save_vehicle({"name": "Passat", "fuel": {"enabled": True, "tank_liters": ""}}, vid)
+    assert mgr.vehicles[vid]["fuel"]["tank_liters"] is None

@@ -671,6 +671,7 @@ class GarageCard extends GarageBase {
     if (fuel.avg_l_100km != null) stats.push(h("span", {}, this._t("fuel_avg") + " ", h("b", { text: this._t("fuel_l100", { n: this._dec(fuel.avg_l_100km, 1) }) })));
     if (fuel.last_l_100km != null) stats.push(h("span", { text: this._t("fuel_last", { value: this._t("fuel_l100", { n: this._dec(fuel.last_l_100km, 1) }) }) }));
     if (fuel.cost_100km != null) stats.push(h("span", { text: this._t("fuel_cost", { value: this._fuelMoney(fuel.cost_100km) }) }));
+    if (fuel.range_km != null) stats.push(h("span", { text: this._t("fuel_range", { n: this._km(fuel.range_km) }) }));
     const nodes = [h("div", { class: "ghead" }, h("ha-icon", { icon: "mdi:gas-station" }), h("span", { text: this._t("group_fuel") }))];
     if (stats.length) nodes.push(h("div", { class: "stats" }, stats));
     else nodes.push(h("p", { class: "hint", style: "margin:0 0 10px", text: this._t(fuel.count ? "fuel_need_more" : "fuel_empty") }));
@@ -692,6 +693,8 @@ class GarageCard extends GarageBase {
         e.l_100km != null ? this._t("fuel_l100", { n: this._dec(e.l_100km, 1) }) : "",
         e.price_l != null ? this._t("fuel_per_l", { value: this._fuelMoney(e.price_l, 3) }) : "",
         e.full ? "" : this._t("fuel_partial"),
+        e.missed ? this._t("fuel_missed_tag") : "",
+        e.rest_l != null ? this._t("fuel_rest", { n: this._dec(e.rest_l, 0) }) : "",
         e.note,
       ].filter(Boolean).join(" · ");
       const inner = [
@@ -715,6 +718,7 @@ class GarageCard extends GarageBase {
     const liters = num(entry?.liters, "0.01");
     const price = num(entry?.price, "0.01");
     const full = h("input", { type: "checkbox", checked: entry ? entry.full : true });
+    const missed = h("input", { type: "checkbox", checked: Boolean(entry?.missed) });
     const note = h("input", { type: "text", maxLength: 200, value: entry?.note || "" });
     const perL = h("p", { class: "hint", style: "margin:-6px 0 10px" });
     const updatePerL = () => {
@@ -764,7 +768,7 @@ class GarageCard extends GarageBase {
       const msg = {
         type: "garage/save_fuel", vehicle_id: v.id, date: date.value || undefined,
         km: Number(km.value), liters: Number(liters.value), price: price.value !== "" ? Number(price.value) : undefined,
-        full: full.checked, note: note.value.trim(),
+        full: full.checked, missed: missed.checked, note: note.value.trim(),
       };
       if (entry) msg.entry_id = entry.id;
       try {
@@ -791,6 +795,8 @@ class GarageCard extends GarageBase {
       perL,
       h("label", { class: "chk" }, full, this._t("fuel_f_full")),
       h("p", { class: "hint", text: this._t("fuel_full_hint") }),
+      h("label", { class: "chk" }, missed, this._t("fuel_f_missed")),
+      h("p", { class: "hint", text: this._t("fuel_missed_hint") }),
       field(this._t("fuel_f_note"), note),
       error,
       h("div", { class: "actions" },
@@ -1170,7 +1176,7 @@ class GarageCard extends GarageBase {
           service: { enabled: true, due_date: "", due_km: "", interval_months: 12, interval_km: 15000 },
           tires: { enabled: false, current: "summer", summer_type: "summer", year_round: false },
           insurance: { enabled: false, limit_km: "", start_date: "", start_km: "", cancel_md: "11-30", track_change: true },
-          custom: [], tire_sets: [], fuel: { enabled: false },
+          custom: [], tire_sets: [], fuel: { enabled: false, tank_liters: "" },
         }
       : {
           name: v.name, plate: v.plate, persons: [...v.persons], odometer: v.odometer ?? "", odometer_entity: v.odometer_entity,
@@ -1178,7 +1184,7 @@ class GarageCard extends GarageBase {
           tuv: { ...v.config.tuv }, service: { ...v.config.service }, tires: { ...v.config.tires },
           insurance: { ...v.config.insurance }, custom: v.config.custom.map((c) => ({ ...c })),
           tire_sets: (v.config.tire_sets || []).map((t) => ({ ...t })),
-          fuel: { enabled: Boolean(v.fuel?.enabled) },
+          fuel: { enabled: Boolean(v.fuel?.enabled), tank_liters: v.fuel?.tank_liters ?? "" },
         };
     for (const group of [draft.tuv, draft.service, draft.insurance]) {
       for (const k of Object.keys(group)) if (group[k] === null) group[k] = "";
@@ -1322,7 +1328,9 @@ class GarageCard extends GarageBase {
         check(draft.insurance, "track_change", this._t("f_ins_track"))),
       section(this._t("sec_tire_sets"), setsBox),
       section(this._t("sec_custom"), customBox),
-      this._data?.settings?.show_fuel === false ? null : section(this._t("sec_fuel"), check(draft.fuel, "enabled", this._t("f_fuel_enabled")), h("p", { class: "hint", text: this._t("f_fuel_hint") })),
+      this._data?.settings?.show_fuel === false ? null : section(this._t("sec_fuel"), check(draft.fuel, "enabled", this._t("f_fuel_enabled")), h("p", { class: "hint", text: this._t("f_fuel_hint") }),
+        field(draft.fuel, "tank_liters", this._t("f_fuel_tank"), "number", { min: "1", max: "500", step: "0.1", inputMode: "decimal" }),
+        h("p", { class: "hint", text: this._t("f_fuel_tank_hint") })),
       error,
       h("div", { class: "actions", style: "display:flex;flex-wrap:wrap;gap:8px;margin-top:8px" },
         h("button", { type: "button", class: "btn primary", text: this._t("save"), onclick: save }),

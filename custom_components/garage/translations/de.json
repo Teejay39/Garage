@@ -135,6 +135,10 @@
           "name": "Vollgetankt",
           "description": "Nur zwischen zwei Volltankungen lässt sich der Verbrauch berechnen. Aus = Teilbetankung."
         },
+        "missed": {
+          "name": "Tankstopp davor vergessen",
+          "description": "Davor fehlt ein Tankstopp. Der Verbrauch für diesen Abstand wird dann nicht berechnet, damit er den Durchschnitt nicht verfälscht."
+        },
         "note": {
           "name": "Notiz",
           "description": "Optional, z. B. die Tankstelle."

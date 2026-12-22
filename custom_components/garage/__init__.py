@@ -196,6 +196,7 @@ FUEL_FIELDS = {
     vol.Required("liters"): vol.All(vol.Coerce(float), vol.Range(min=0.01, max=1000)),
     vol.Optional("price"): vol.Any(None, "", vol.All(vol.Coerce(float), vol.Range(min=0, max=100_000))),
     vol.Optional("full", default=True): cv.boolean,
+    vol.Optional("missed", default=False): cv.boolean,
     vol.Optional("note", default=""): vol.All(cv.string, vol.Length(max=200)),
 }
 
@@ -210,7 +211,7 @@ FUEL_FIELDS = {
 )
 @websocket_api.async_response
 async def ws_save_fuel(hass, connection, msg):
-    data = {k: msg.get(k) for k in ("date", "km", "liters", "price", "full", "note")}
+    data = {k: msg.get(k) for k in ("date", "km", "liters", "price", "full", "missed", "note")}
     entry = await _manager(hass).async_save_fuel(msg["vehicle_id"], data, msg.get("entry_id"))
     if entry:
         connection.send_result(msg["id"], entry)
@@ -459,7 +460,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     async def handle_add_fuel(call: ServiceCall) -> None:
         vehicle = find(call)
-        data = {k: call.data.get(k) for k in ("date", "km", "liters", "price", "full", "note")}
+        data = {k: call.data.get(k) for k in ("date", "km", "liters", "price", "full", "missed", "note")}
         if data["date"] is not None:
             data["date"] = data["date"].isoformat()
         if not await _manager(hass).async_save_fuel(vehicle["id"], data):
@@ -477,6 +478,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 vol.Required("liters"): vol.All(vol.Coerce(float), vol.Range(min=0.01, max=1000)),
                 vol.Optional("price"): vol.All(vol.Coerce(float), vol.Range(min=0, max=100_000)),
                 vol.Optional("full", default=True): cv.boolean,
+                vol.Optional("missed", default=False): cv.boolean,
                 vol.Optional("note", default=""): vol.All(cv.string, vol.Length(max=200)),
             }
         ),

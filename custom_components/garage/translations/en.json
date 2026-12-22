@@ -135,6 +135,10 @@
           "name": "Full tank",
           "description": "Consumption can only be worked out between two full tanks. Off = partial fill."
         },
+        "missed": {
+          "name": "Missed a stop before",
+          "description": "A fuel stop is missing before this one. The consumption for this stretch is then left out so it does not skew the average."
+        },
         "note": {
           "name": "Note",
           "description": "Optional, e.g. the station."
