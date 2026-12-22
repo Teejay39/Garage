@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.1
+
+- **Fixed:** The card compared itself to a version number that had not been updated since 0.9.1, so it always thought it was outdated. It now reads its version from the address it was loaded from and can no longer get out of sync. The automatic reload after an update works again.
+- **Changed:** The notice "The card was updated. Please reload." and its button are gone. The card still notices an update in the background and reloads the page by itself when nobody is typing or editing.
+
 ## 0.11.0
 
 - **New:** **Tank size** per vehicle (optional, in the vehicle form under *Fuel log*). Without it everything works as before.

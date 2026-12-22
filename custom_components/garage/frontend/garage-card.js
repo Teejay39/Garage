@@ -1,7 +1,10 @@
 /* Garage – Dashboard-Karte für Home Assistant (ohne externe Abhängigkeiten) */
 
-/* Muss zu FRONTEND_VERSION in const.py passen: damit erkennt die Karte, dass der Browser eine alte Version geladen hat */
-const CARD_VERSION = "0.9.1";
+/* Kommt aus der Adresse, unter der die Karte geladen wurde (?v=<Version>-<Hash>), damit erkennt die Karte, dass der Browser
+   eine alte Version geladen hat. Der Wert im Notfall muss zu FRONTEND_VERSION in const.py passen (ein Test prüft das). */
+const CARD_VERSION = (() => {
+  try { return new URL(import.meta.url).searchParams.get("v").split("-")[0]; } catch (e) { return "0.11.1"; }
+})();
 
 /* ===================== Automatisch neu laden nach einem Update =====================
    Eine offene Seite (z. B. Wandtablet) behält sonst die alte Karte. Nach jeder (Wieder-)Verbindung wird die Version
@@ -206,7 +209,6 @@ const STYLE = `
   .hint { margin: -6px 0 10px; font-size: 0.75rem; color: var(--secondary-text-color); }
   .pers { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 8px; font-size: 0.9rem; color: var(--primary-text-color); }
   .pers select { flex: 0 1 55%; min-width: 0; min-height: 36px; padding: 6px 10px; border: 1px solid var(--divider-color); border-radius: 8px; background: var(--card-background-color, #fff); color: var(--primary-text-color); font: inherit; }
-  .update { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -4px 0 12px; padding: 10px 12px; border-radius: 8px; background: var(--secondary-background-color); color: var(--primary-text-color); border: 1px solid var(--warning-color, #ff9800); font-size: 0.9rem; }
   .veh { padding: 14px 0; border-top: 1px solid var(--divider-color); }
   .veh:first-of-type { border-top: 0; padding-top: 0; }
   .cq { container-type: inline-size; }
@@ -508,10 +510,9 @@ class GarageCard extends GarageBase {
 
   _build() {
     this._title = h("div", { class: "head" });
-    this._updateBar = h("div", { class: "update", hidden: true, role: "alert" });
     this._body = h("div", { class: "body" });
     // Container für die Breitenabfrage: ab genug Breite stehen zwei Fahrzeuge nebeneinander
-    this._card = h("ha-card", {}, this._updateBar, this._title, h("div", { class: "cq" }, this._body));
+    this._card = h("ha-card", {}, this._title, h("div", { class: "cq" }, this._body));
     this.shadowRoot.replaceChildren(h("style", { text: STYLE }), this._card);
     this._sig = "";
     this._render();
@@ -550,7 +551,6 @@ class GarageCard extends GarageBase {
         onclick: () => this._setUi({ settings: true, edit: null, km: null, form: null, history: null, hform: null }),
       }, h("ha-icon", { icon: "mdi:cog" }))]),
     );
-    this._renderUpdate();
 
     if (this._ui.settings) {
       this._body.classList.remove("multi");
@@ -566,17 +566,6 @@ class GarageCard extends GarageBase {
     }
     this._body.classList.toggle("multi", vehicles.length > 1);
     this._body.replaceChildren(...blocks);
-  }
-
-  _renderUpdate() {
-    const stale = this._data?.version && this._data.version !== CARD_VERSION;
-    this._updateBar.hidden = !stale;
-    if (stale) {
-      this._updateBar.replaceChildren(
-        h("span", { text: this._t("update_available") }),
-        h("button", { type: "button", class: "btn", text: this._t("reload"), onclick: () => location.reload() }),
-      );
-    }
   }
 
   /* ---------- Fahrzeug ---------- */

@@ -17,8 +17,6 @@
   "add_custom": "Eigene Fälligkeit hinzufügen",
   "name_required": "Bitte einen Namen eingeben.",
   "save_failed": "Speichern fehlgeschlagen.",
-  "update_available": "Die Karte wurde aktualisiert. Bitte neu laden.",
-  "reload": "Neu laden",
   "done": "Erledigt",
   "done_on": "Erledigt am",
   "next_date": "Nächster Termin",

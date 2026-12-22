@@ -403,6 +403,17 @@ async def test_websocket_version(hass, hass_ws_client):
     assert msg["success"] and msg["result"] == {"version": FRONTEND_VERSION}
 
 
+def test_card_fallback_version_matches_integration():
+    """Sonst zeigt die Karte dauernd "Bitte neu laden", wenn die Adresse einmal keine Version trägt."""
+    import re
+    from pathlib import Path
+
+    from custom_components.garage.const import FRONTEND_VERSION
+
+    js = (Path(__file__).parent.parent / "custom_components" / "garage" / "frontend" / "garage-card.js").read_text()
+    assert re.search(r'catch \(e\) \{ return "([\d.]+)"; \}', js).group(1) == FRONTEND_VERSION
+
+
 async def test_tuv_is_tied_to_the_month(hass, hass_ws_client, freezer):
     client = await hass_ws_client(hass)  # vor dem Zeitsprung anmelden
     freezer.move_to(FROZEN)

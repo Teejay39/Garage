@@ -17,8 +17,6 @@
   "add_custom": "Add custom item",
   "name_required": "Please enter a name.",
   "save_failed": "Saving failed.",
-  "update_available": "The card was updated. Please reload.",
-  "reload": "Reload",
   "done": "Done",
   "done_on": "Done on",
   "next_date": "Next due date",
