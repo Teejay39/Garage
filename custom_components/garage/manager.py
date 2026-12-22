@@ -178,7 +178,7 @@ def new_vehicle() -> dict[str, Any]:
             "enabled": True, "due_date": None, "due_km": None,
             "interval_months": 12, "interval_km": 15000,
         },
-        "tires": {"enabled": False, "current": "summer"},
+        "tires": {"enabled": False, "current": "summer", "summer_type": "summer", "year_round": False},
         "insurance": {
             "enabled": False, "limit_km": None, "start_date": None, "start_km": None,
             "cancel_md": DEFAULT_CANCEL_MD, "track_change": True, "change_ack": None,
@@ -239,6 +239,10 @@ def normalize(raw: dict[str, Any], existing: dict[str, Any] | None = None) -> di
     vehicle["tires"] = {
         "enabled": _bool(tires.get("enabled"), False),
         "current": tires.get("current") if tires.get("current") in ("winter", "summer") else "summer",
+        # Was im Sommer drauf ist: Sommer- oder Allwetterreifen (Winterreifen wechseln sich damit ab)
+        "summer_type": "allseason" if tires.get("summer_type") == "allseason" else "summer",
+        # Allwetterreifen das ganze Jahr: kein Wechsel, keine Erinnerung
+        "year_round": _bool(tires.get("year_round"), False),
     }
     ins = section("insurance")
     vehicle["insurance"] = {
@@ -595,16 +599,23 @@ class GarageManager:
             add("service", "service", result, f"{svc['due_date']}|{svc['due_km']}", due_date=svc["due_date"], due_km=svc["due_km"])
 
         tires = vehicle["tires"]
-        if tires["enabled"]:
+        if tires["enabled"] and not tires["year_round"]:
             result = tires_due(tires["current"], today, self.winter_md, self.summer_md, min(warn_days, TIRE_LEAD_DAYS))
-            add("tires", "tires", result, f"{result['due_date']}|{result['current']}", due_km=None)
+            result["summer_type"] = tires["summer_type"]
+            add("tires", "tires", result, f"{result['due_date']}|{result['current']}|{tires['summer_type']}", due_km=None)
 
+        if tires["year_round"]:
+            mounted_season = "allseason"
+        elif tires["current"] == "winter":
+            mounted_season = "winter"
+        else:
+            mounted_season = tires["summer_type"]
         for tire_set in vehicle["tire_sets"]:
             if not tire_set["active"]:
                 continue
             extra = {
                 "name": tire_set["name"], "season": tire_set["season"], "size": tire_set["size"],
-                "mounted": tire_set["season"] == tires["current"] and tires["enabled"],
+                "mounted": tires["enabled"] and tire_set["season"] == mounted_season,
             }
             made = parse_date(tire_set["made"])
             if made is None:

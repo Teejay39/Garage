@@ -955,3 +955,33 @@ async def test_import_receipt_service_with_base64_data(hass, monkeypatch):
             await hass.services.async_call(DOMAIN, "import_receipt", {"vehicle": "Passat", **bad}, blocking=True)
     await hass.services.async_call(DOMAIN, "import_receipt", {"vehicle": "Passat", "data": data}, blocking=True)
     assert len(hass.data[DOMAIN].vehicles[vid]["fuel_log"]) == 1
+
+
+async def test_allseason_as_summer_and_year_round(hass):
+    await setup_entry(hass)
+    sets = [
+        {"id": "w1", "name": "Winter", "season": "winter", "made": "2021-06"},
+        {"id": "a1", "name": "Allwetter", "season": "allseason", "made": "2022-03"},
+    ]
+    vid = await add_vehicle(hass, odometer=1, tuv={"enabled": False}, service={"enabled": False},
+                            tires={"enabled": True, "current": "summer", "summer_type": "allseason"}, tire_sets=sets)
+    mgr = hass.data[DOMAIN]
+    items = {i["id"]: i for i in mgr.vehicle_items(mgr.vehicles[vid])}
+    assert items["tireage_a1"]["mounted"] is True and items["tireage_w1"]["mounted"] is False
+    assert items["tires"]["summer_type"] == "allseason"  # Wechsel-Erinnerung bleibt
+    await hass.services.async_call(DOMAIN, "complete_item", {"vehicle": "Passat", "item": "Reifen"}, blocking=True)
+    items = {i["id"]: i for i in mgr.vehicle_items(mgr.vehicles[vid])}
+    assert items["tireage_w1"]["mounted"] is True and items["tireage_a1"]["mounted"] is False
+
+    vid2 = await add_vehicle(hass, name="Golf", odometer=1, tuv={"enabled": False}, service={"enabled": False},
+                             tires={"enabled": True, "current": "winter", "year_round": True}, tire_sets=sets)
+    items = {i["id"]: i for i in mgr.vehicle_items(mgr.vehicles[vid2])}
+    assert "tires" not in items  # ganzjährig: keine Wechsel-Erinnerung
+    assert items["tireage_a1"]["mounted"] is True and items["tireage_w1"]["mounted"] is False
+
+
+async def test_old_tires_data_keeps_working(hass):
+    await setup_entry(hass)
+    vid = await add_vehicle(hass, odometer=1, tires={"enabled": True, "current": "summer"})
+    tires = hass.data[DOMAIN].vehicles[vid]["tires"]
+    assert tires["summer_type"] == "summer" and tires["year_round"] is False

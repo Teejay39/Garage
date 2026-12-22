@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+- **New:** All-season tires in the tire change. In the vehicle form you choose what you drive in summer, summer or all-season tires. They alternate with the winter tires, so the change reminders work as before and say "all-season tires" instead of "summer tires".
+- **New:** Option **All-season tires all year**: no change, no reminder. The tire inventory still marks the all-season set as mounted.
+- **Changed:** The tire inventory marks the right set as mounted for all of this. Existing vehicles keep working unchanged (summer tires in summer).
+
 ## 0.9.1
 
 - **Fixed:** After an update the browser sometimes still showed the old card, because Home Assistant caches the start page together with the card address. Home Assistant now gets a tiny loader with a fixed address (`/api/garage/card.js`, never cached) that always points to the current card.

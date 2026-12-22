@@ -393,7 +393,11 @@ class GarageBase extends HTMLElement {
     return this._t("km_left", { km: this._km(item.km_left) });
   }
 
-  _seasonName(season) { return this._t(season === "winter" ? "season_winter" : "season_summer"); }
+  _seasonName(season, item) {
+    // Im Sommer können Allwetterreifen aufgezogen sein (item.summer_type)
+    if (season === "summer" && item?.summer_type === "allseason") season = "allseason";
+    return this._t(`season_${season === "winter" || season === "allseason" ? season : "summer"}`);
+  }
 
   /* Beschriftung, Statustext und Zusatzzeile einer Fälligkeit */
   _itemInfo(item) {
@@ -422,12 +426,12 @@ class GarageBase extends HTMLElement {
       bits.push(this._t("ins_period", { date: this._fmtDate(item.end_date) }));
       sub = bits.join(" · ");
     } else if (kind === "tires") {
-      label = this._t("tires_label", { season: this._seasonName(item.current) });
+      label = this._t("tires_label", { season: this._seasonName(item.current, item) });
       if (item.days_left < 0) {
-        main = this._t("tires_switch_now", { season: this._seasonName(item.target) });
+        main = this._t("tires_switch_now", { season: this._seasonName(item.target, item) });
       } else {
         main = this._t("tires_change_in", { when: this._dayText(item.days_left) });
-        const from = this._t("tires_from", { season: this._seasonName(item.target), date: this._fmtDate(item.due_date) });
+        const from = this._t("tires_from", { season: this._seasonName(item.target, item), date: this._fmtDate(item.due_date) });
         sub = from.charAt(0).toUpperCase() + from.slice(1);
       }
     } else {
@@ -892,7 +896,7 @@ class GarageCard extends GarageBase {
     const extra = this._costNoteFields();
     let collect = () => {};
     if (item.kind === "tires") {
-      nodes.push(h("p", { text: this._t("confirm_tires", { season: this._seasonName(item.target) }) }));
+      nodes.push(h("p", { text: this._t("confirm_tires", { season: this._seasonName(item.target, item) }) }));
     } else if (item.kind === "ins_change") {
       nodes.push(h("p", { text: this._t("confirm_insurance") }));
     } else if (item.kind === "tuv") {
@@ -1164,7 +1168,7 @@ class GarageCard extends GarageBase {
           name: "", plate: "", persons: [], odometer: "", odometer_entity: "", est_year_km: "",
           tuv: { enabled: true, due_date: "", interval_months: 24 },
           service: { enabled: true, due_date: "", due_km: "", interval_months: 12, interval_km: 15000 },
-          tires: { enabled: false, current: "summer" },
+          tires: { enabled: false, current: "summer", summer_type: "summer", year_round: false },
           insurance: { enabled: false, limit_km: "", start_date: "", start_km: "", cancel_md: "11-30", track_change: true },
           custom: [], tire_sets: [], fuel: { enabled: false },
         }
@@ -1205,7 +1209,20 @@ class GarageCard extends GarageBase {
       this._odometerEntities(draft.odometer_entity).map((id) => h("option", { value: id, text: this._hass.states[id]?.attributes?.friendly_name ? `${this._hass.states[id].attributes.friendly_name} (${id})` : id, selected: id === draft.odometer_entity })));
 
     const tiresSelect = h("select", { onchange: (e) => { draft.tires.current = e.target.value; } },
-      ["summer", "winter"].map((s) => h("option", { value: s, text: this._seasonName(s), selected: draft.tires.current === s })));
+      ["summer", "winter"].map((s) => h("option", { value: s, text: this._seasonName(s, draft.tires), selected: draft.tires.current === s })));
+    const summerTypeSelect = h("select", {
+      onchange: (e) => {
+        draft.tires.summer_type = e.target.value;
+        [...tiresSelect.options].forEach((o) => { o.text = this._seasonName(o.value, draft.tires); });
+      },
+    }, ["summer", "allseason"].map((s) => h("option", { value: s, text: this._t(`season_${s}`), selected: (draft.tires.summer_type || "summer") === s })));
+    const seasonal = h("div", {},
+      h("label", { class: "fld" }, h("span", { text: this._t("f_tires_summer_type") }), summerTypeSelect),
+      h("label", { class: "fld" }, h("span", { text: this._t("f_tires_current") }), tiresSelect));
+    seasonal.hidden = Boolean(draft.tires.year_round);
+    const yearRound = h("label", { class: "chk" },
+      h("input", { type: "checkbox", checked: Boolean(draft.tires.year_round), onchange: (e) => { draft.tires.year_round = e.target.checked; seasonal.hidden = e.target.checked; } }),
+      this._t("f_tires_year_round"));
 
     const customBox = h("div", {});
     const renderCustom = () => {
@@ -1296,7 +1313,7 @@ class GarageCard extends GarageBase {
         h("div", { class: "two" }, field(draft.service, "due_date", this._t("f_due_date"), "date"), field(draft.service, "due_km", this._t("f_due_km"), "number")),
         h("div", { class: "two" }, field(draft.service, "interval_months", this._t("f_interval_months"), "number"), field(draft.service, "interval_km", this._t("f_interval_km"), "number"))),
       section(this._t("sec_tires"), check(draft.tires, "enabled", this._t("f_enabled")),
-        h("label", { class: "fld" }, h("span", { text: this._t("f_tires_current") }), tiresSelect)),
+        yearRound, seasonal),
       section(this._t("sec_insurance"), check(draft.insurance, "enabled", this._t("f_enabled")),
         field(draft.insurance, "limit_km", this._t("f_ins_limit"), "number"),
         h("div", { class: "two" }, field(draft.insurance, "start_date", this._t("f_ins_start"), "date"), field(draft.insurance, "start_km", this._t("f_ins_start_km"), "number")),

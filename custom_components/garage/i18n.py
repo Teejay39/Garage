@@ -11,8 +11,8 @@ ITEM_NAMES = {
     "en": {"tuv": "Inspection", "service": "Service", "tires": "Tire change", "ins_change": "Insurance switch", "ins_km": "Annual mileage", "ins_start": "Start odometer", "tire_age": "Tire age"},
 }
 SEASONS = {
-    "de": {"winter": "Winterreifen", "summer": "Sommerreifen"},
-    "en": {"winter": "winter tires", "summer": "summer tires"},
+    "de": {"winter": "Winterreifen", "summer": "Sommerreifen", "allseason": "Allwetterreifen"},
+    "en": {"winter": "winter tires", "summer": "summer tires", "allseason": "all-season tires"},
 }
 TEXTS: dict[str, dict[str, str]] = {
     "de": {
@@ -151,7 +151,10 @@ def build_notification(lang: str, vehicle: str, item: dict[str, Any], kind: str)
     """Titel und Text. kind: "soon" oder "overdue"."""
     k = item["kind"]
     if k == "tires":
-        season = SEASONS[lang][item["target"]]
+        target = item["target"]
+        if target == "summer" and item.get("summer_type") == "allseason":
+            target = "allseason"
+        season = SEASONS[lang][target]
         return _t(lang, f"tires_{kind}_title", vehicle=vehicle, season=season), when_text(lang, item)
     if k == "tire_age":
         params = {"vehicle": vehicle, "name": item["name"], "made": fmt_month(lang, item["made"]), "years": item["max_age"],
