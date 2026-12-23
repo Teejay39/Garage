@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0
+
+- **New:** With the fuel log on, the top of the history shows the costs of **Fuel**, **Maintenance** and **All** side by side (this year, last 12 months, total). The fuel costs are the prices of the fill-ups; the single fill-ups stay in the fuel log. With the fuel log off, the history looks as before.
+- **Changed:** With the fuel log on, the sensor *Costs this year* and the "this year" amount on the vehicle line include the fuel costs. The sensor gets the attributes `maintenance_this_year` and `fuel_this_year` for the split. With the fuel log off, nothing changes.
+
 ## 0.12.1
 
 - **Changed:** The card now manages its subscription to the data itself. It subscribes again every time the connection to Home Assistant is back and tries again every 5 seconds while the integration is still starting, so after a restart it no longer depends on a later update to get its data. The same goes for the card editor and the language files. A card that stayed stuck after a restart could not be reproduced in a test Home Assistant, so this is a safeguard.

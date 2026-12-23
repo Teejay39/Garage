@@ -21,6 +21,16 @@ def _enable(enable_custom_integrations):
     yield
 
 
+async def preload_frontend(hass):
+    """Frontend und seine Abhängigkeiten laden, bevor der HTTP-Server läuft.
+
+    Meldet sich ein Test per hass_ws_client an, bevor die Integration eingerichtet wird, kann der HTTP-Server
+    schon gestartet sein, wenn die Frontend-Komponenten ihre Routen anlegen ("Cannot register a resource
+    into frozen router"). Je nach Tempo des Rechners klappt das oder nicht.
+    """
+    assert await async_setup_component(hass, "frontend", {})
+
+
 async def setup_entry(hass, options=None):
     hass.states.async_set("person.alex", "home", {"friendly_name": "Alex"})
     entry = MockConfigEntry(
@@ -403,6 +413,7 @@ async def test_card_file_is_served_and_registered(hass, hass_client_no_auth):
 async def test_websocket_version(hass, hass_ws_client):
     from custom_components.garage.const import FRONTEND_VERSION
 
+    await preload_frontend(hass)
     client = await hass_ws_client(hass)
     await setup_entry(hass)
     await client.send_json({"id": 1, "type": "garage/version"})
@@ -422,6 +433,7 @@ def test_card_fallback_version_matches_integration():
 
 
 async def test_tuv_is_tied_to_the_month(hass, hass_ws_client, freezer):
+    await preload_frontend(hass)
     client = await hass_ws_client(hass)  # vor dem Zeitsprung anmelden
     freezer.move_to(FROZEN)
     await setup_entry(hass)
@@ -491,6 +503,7 @@ async def test_insurance_year_asks_for_start_km(hass, freezer):
 
 
 async def test_insurance_start_manual_edit_clears_pending_and_websocket(hass, hass_ws_client, freezer):
+    await preload_frontend(hass)
     client = await hass_ws_client(hass)  # vor dem Zeitsprung anmelden
     freezer.move_to(FROZEN)
     await setup_entry(hass)
@@ -592,6 +605,7 @@ async def test_tire_inventory_items_and_reminders(hass, freezer):
 
 
 async def test_tire_inventory_complete_new_tires(hass, hass_ws_client, freezer):
+    await preload_frontend(hass)
     client = await hass_ws_client(hass)
     freezer.move_to(FROZEN)
     await setup_entry(hass)
@@ -626,6 +640,7 @@ async def test_tire_inventory_complete_new_tires(hass, hass_ws_client, freezer):
 
 
 async def test_tire_max_age_setting(hass, hass_ws_client, freezer):
+    await preload_frontend(hass)
     client = await hass_ws_client(hass)
     freezer.move_to(FROZEN)
     entry = await setup_entry(hass)
@@ -645,6 +660,31 @@ async def test_tire_max_age_setting(hass, hass_ws_client, freezer):
     assert mgr.save_settings({"tire_max_age_years": 0}) == "invalid_tire_max_age_years"
 
     assert entry.options["tire_max_age_years"] == 8
+
+
+async def test_history_costs_split_fuel_and_maintenance(hass, hass_ws_client):
+    await setup_entry(hass)
+    client = await hass_ws_client(hass)
+    vid = await add_vehicle(hass, odometer=1000, fuel={"enabled": True})
+    other = await add_vehicle(hass, odometer=1000)
+    mgr = hass.data[DOMAIN]
+    await client.send_json({"id": 1, "type": "garage/add_history", "vehicle_id": vid, "name": "Bremsen", "date": iso(0), "cost": 100})
+    assert (await recv_result(client, 1))["success"]
+    await client.send_json({"id": 2, "type": "garage/save_fuel", "vehicle_id": vid, "date": iso(0), "km": 1500, "liters": 40, "price": 70})
+    assert (await recv_result(client, 2))["success"]
+    await client.send_json({"id": 3, "type": "garage/save_fuel", "vehicle_id": vid, "date": iso(0), "km": 1800, "liters": 20})  # ohne Preis
+    assert (await recv_result(client, 3))["success"]
+
+    view = mgr.history_view(vid)
+    assert view["costs"]["total"] == 100  # Wartung allein, wie bisher
+    assert view["fuel_costs"]["total"] == 70 and view["fuel_costs"]["count"] == 2 and view["fuel_costs"]["with_cost"] == 1
+    assert view["all_costs"]["total"] == 170 and view["all_costs"]["year"] == 170
+    assert mgr.costs_this_year(vid) == 170  # Sensor und Fahrzeugzeile mit Tanken
+    assert mgr.vehicle_view(mgr.vehicles[vid])["costs"]["year"] == 170
+    assert mgr.costs_this_year(other) == 0
+    # Ohne Tankbuch keine Tankzeilen
+    view = mgr.history_view(other)
+    assert view["fuel_costs"] is None and view["all_costs"] is None
 
 
 async def test_fuel_log_service_websocket_and_sensors(hass, hass_ws_client):

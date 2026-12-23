@@ -14,7 +14,7 @@ For every vehicle Garage creates a device with:
 | `sensor.<vehicle>_insurance_km_remaining` | Kilometres left in the policy year (only with insurance and a limit) |
 | `sensor.<vehicle>_average_consumption` | Average consumption in l/100 km (only with the fuel log switched on). Attributes `tank_liters` and `estimated_range_km` once a tank size is set |
 | `sensor.<vehicle>_average_fuel_cost` | Fuel cost per 100 km, in your Home Assistant currency (only with the fuel log switched on) |
-| `sensor.<vehicle>_costs_this_year` | Sum of the costs in the history for the current calendar year, with the total and the last 12 months as attributes |
+| `sensor.<vehicle>_costs_this_year` | Sum of the costs in the history for the current calendar year, with the total and the last 12 months as attributes. With the fuel log on, the fuel costs are included; the attributes `maintenance_this_year` and `fuel_this_year` show the split |
 | `binary_sensor.<vehicle>_needs_attention` | On when anything is soon or overdue |
 
 The exact IDs depend on your language and the vehicle name, check **Settings → Devices & services → Garage**.

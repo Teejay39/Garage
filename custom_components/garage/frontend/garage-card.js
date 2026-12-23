@@ -3,7 +3,7 @@
 /* Kommt aus der Adresse, unter der die Karte geladen wurde (?v=<Version>-<Hash>), damit erkennt die Karte, dass der Browser
    eine alte Version geladen hat. Der Wert im Notfall muss zu FRONTEND_VERSION in const.py passen (ein Test prüft das). */
 const CARD_VERSION = (() => {
-  try { return new URL(import.meta.url).searchParams.get("v").split("-")[0]; } catch (e) { return "0.12.1"; }
+  try { return new URL(import.meta.url).searchParams.get("v").split("-")[0]; } catch (e) { return "0.13.0"; }
 })();
 
 /* ===================== Automatisch neu laden nach einem Update =====================
@@ -334,6 +334,15 @@ const STYLE = `
   .badge .t1 { display: block; font-size: 0.95rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .badge .t2 { display: block; font-size: 0.8rem; color: var(--secondary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
+  .ctable { margin: 0 0 12px; padding: 4px 10px; border-radius: 8px; background: var(--secondary-background-color); font-size: 0.85rem; }
+  .crow { display: grid; grid-template-columns: minmax(0, 1.1fr) repeat(3, minmax(0, 1fr)); gap: 8px; padding: 5px 0; align-items: baseline; }
+  .crow > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .crow .n, .chead > span:not(:first-child) { text-align: right; }
+  .chead { font-size: 0.72rem; color: var(--secondary-text-color); }
+  .crow .k { color: var(--secondary-text-color); }
+  .crow .n { color: var(--primary-text-color); }
+  .crow:last-child { border-top: 1px solid var(--divider-color); font-weight: 600; }
+  .crow:last-child .k { color: var(--primary-text-color); }
   .stat { padding: 8px 10px; border-radius: 8px; background: var(--secondary-background-color); }
   .stat .k { display: block; font-size: 0.72rem; color: var(--secondary-text-color); }
   .stat .n { display: block; margin-top: 2px; font-size: 0.95rem; font-weight: 500; color: var(--primary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1083,9 +1092,18 @@ class GarageCard extends GarageBase {
       nodes.push(h("p", { class: "err", role: "alert", text: this._t("hist_failed") }));
       return h("div", {}, nodes);
     }
-    const { entries, costs, currency } = cached.data;
+    const { entries, costs, fuel_costs: fuelCosts, all_costs: allCosts, currency } = cached.data;
     const stat = (key, amount) => h("div", { class: "stat" }, h("span", { class: "k", text: this._t(key) }), h("span", { class: "n", text: this._money(amount, currency) }));
-    nodes.push(h("div", { class: "stats" }, stat("costs_year", costs.year), stat("costs_12m", costs.last_12m), stat("costs_total", costs.total)));
+    if (fuelCosts && allCosts) {
+      // Tankbuch an: Tanken, Wartung und Gesamt getrennt
+      const row = (label, c) => h("div", { class: "crow" }, h("span", { class: "k", text: label }),
+        h("span", { class: "n", text: this._money(c.year, currency) }), h("span", { class: "n", text: this._money(c.last_12m, currency) }), h("span", { class: "n", text: this._money(c.total, currency) }));
+      nodes.push(h("div", { class: "ctable" },
+        h("div", { class: "crow chead" }, h("span", {}), h("span", { text: this._t("costs_year") }), h("span", { text: this._t("costs_12m") }), h("span", { text: this._t("costs_total") })),
+        row(this._t("costs_fuel"), fuelCosts), row(this._t("costs_maintenance"), costs), row(this._t("costs_all"), allCosts)));
+    } else {
+      nodes.push(h("div", { class: "stats" }, stat("costs_year", costs.year), stat("costs_12m", costs.last_12m), stat("costs_total", costs.total)));
+    }
     if (this._ui.hform === "new") nodes.push(this._historyForm(v, null, currency));
     if (!entries.length) nodes.push(h("p", { class: "empty", text: this._t("hist_empty") }));
     for (const entry of entries) {

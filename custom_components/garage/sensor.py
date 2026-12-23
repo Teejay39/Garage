@@ -252,7 +252,7 @@ class FuelCostSensor(GarageSensor):
             return {}
         return {"total_cost": stats["total_cost"], "last_price_per_liter": stats["last_price_l"]}
 class CostsYearSensor(GarageSensor):
-    """Summe der Kosten aus der Historie im laufenden Kalenderjahr."""
+    """Summe der Kosten im laufenden Kalenderjahr: Historie plus Tankbuch (wenn an)."""
 
     key = "costs_year"
     _attr_device_class = SensorDeviceClass.MONETARY
@@ -278,5 +278,9 @@ class CostsYearSensor(GarageSensor):
         view = self._mgr.history_view(self._vehicle_id)
         if not view:
             return {}
-        costs = view["costs"]
-        return {"total": costs["total"], "last_12_months": costs["last_12m"], "entries": costs["count"]}
+        costs = view["all_costs"] or view["costs"]
+        attrs = {"total": costs["total"], "last_12_months": costs["last_12m"], "entries": costs["count"],
+                 "maintenance_this_year": view["costs"]["year"]}
+        if view["fuel_costs"]:
+            attrs["fuel_this_year"] = view["fuel_costs"]["year"]
+        return attrs

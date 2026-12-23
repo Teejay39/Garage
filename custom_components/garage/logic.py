@@ -350,3 +350,11 @@ def cost_summary(entries: list[dict[str, Any]], today: date) -> dict[str, Any]:
         "count": len(entries),
         "with_cost": with_cost,
     }
+
+
+def merge_cost_summaries(*parts: dict[str, Any]) -> dict[str, Any]:
+    """Mehrere Kostensummen (z. B. Wartung und Tanken) zu einer zusammenzählen."""
+    result = {key: round(sum(part[key] for part in parts), 2) for key in ("total", "year", "last_12m")}
+    result["count"] = sum(part["count"] for part in parts)
+    result["with_cost"] = sum(part["with_cost"] for part in parts)
+    return result

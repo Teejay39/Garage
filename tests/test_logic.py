@@ -229,3 +229,9 @@ def test_cost_summary():
     result = L.cost_summary(entries, TODAY)
     assert result == {"total": 1192.5, "year": 160.5, "last_12m": 165.5, "count": 8, "with_cost": 7}
     assert L.cost_summary([], TODAY) == {"total": 0, "year": 0, "last_12m": 0, "count": 0, "with_cost": 0}
+
+
+def test_merge_cost_summaries():
+    a = L.cost_summary([{"date": "2026-12-01", "cost": 100.0}], TODAY)
+    b = L.cost_summary([{"date": "2025-01-01", "cost": 50.5}, {"date": "2026-11-01", "cost": None}], TODAY)
+    assert L.merge_cost_summaries(a, b) == {"total": 150.5, "year": 100.0, "last_12m": 100.0, "count": 3, "with_cost": 2}
