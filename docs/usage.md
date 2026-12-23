@@ -34,6 +34,7 @@ You can also enter what it cost and a short note. Both end up in the history.
 
 Press **History** next to a vehicle to see everything that was done, newest first, with the date, the odometer, the
 cost and the note. At the top are the costs for this year, the last 12 months and in total.
+With the [fuel log](fuel.md) on, the top shows **Fuel**, **Maintenance** and **All** as separate rows; the fuel costs are the prices of the fill-ups.
 
 - **Entry** adds something that is not a due item, for example a repair, a battery or new wiper blades.
 - Tap an entry to correct the date, the odometer, the cost or the note, or to delete it.

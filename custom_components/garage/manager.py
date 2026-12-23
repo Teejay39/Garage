@@ -57,6 +57,7 @@ from .logic import (
     add_months,
     avg_km_per_day,
     cost_summary,
+    merge_cost_summaries,
     evaluate,
     insurance_change_due,
     insurance_mileage,
@@ -824,9 +825,21 @@ class GarageManager:
         if vehicle_id not in self.vehicles:
             return None
         entries = self.vehicle_history(vehicle_id)
+        today = dt_util.now().date()
+        maintenance = cost_summary(entries, today)
+        vehicle = self.vehicles[vehicle_id]
+        fuel = None
+        if vehicle["fuel"]["enabled"]:
+            fuel = cost_summary(
+                [{"date": e["date"], "cost": e["price"]} for e in vehicle["fuel_log"]], today
+            )
         return {
             "entries": entries,
-            "costs": cost_summary(entries, dt_util.now().date()),
+            # Wartung allein, wie bisher (auch der Sensor rechnet so)
+            "costs": maintenance,
+            # Tanken und Gesamt nur, wenn das Tankbuch an ist
+            "fuel_costs": fuel,
+            "all_costs": merge_cost_summaries(maintenance, fuel) if fuel else None,
             "currency": self.hass.config.currency,
         }
 

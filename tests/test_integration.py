@@ -647,6 +647,29 @@ async def test_tire_max_age_setting(hass, hass_ws_client, freezer):
     assert entry.options["tire_max_age_years"] == 8
 
 
+async def test_history_costs_split_fuel_and_maintenance(hass, hass_ws_client):
+    await setup_entry(hass)
+    client = await hass_ws_client(hass)
+    vid = await add_vehicle(hass, odometer=1000, fuel={"enabled": True})
+    other = await add_vehicle(hass, odometer=1000)
+    mgr = hass.data[DOMAIN]
+    await client.send_json({"id": 1, "type": "garage/add_history", "vehicle_id": vid, "name": "Bremsen", "date": iso(0), "cost": 100})
+    assert (await recv_result(client, 1))["success"]
+    await client.send_json({"id": 2, "type": "garage/save_fuel", "vehicle_id": vid, "date": iso(0), "km": 1500, "liters": 40, "price": 70})
+    assert (await recv_result(client, 2))["success"]
+    await client.send_json({"id": 3, "type": "garage/save_fuel", "vehicle_id": vid, "date": iso(0), "km": 1800, "liters": 20})  # ohne Preis
+    assert (await recv_result(client, 3))["success"]
+
+    view = mgr.history_view(vid)
+    assert view["costs"]["total"] == 100  # Wartung allein, wie bisher
+    assert view["fuel_costs"]["total"] == 70 and view["fuel_costs"]["count"] == 2 and view["fuel_costs"]["with_cost"] == 1
+    assert view["all_costs"]["total"] == 170 and view["all_costs"]["year"] == 170
+    assert mgr.costs_this_year(vid) == 100  # Sensor unverändert
+    # Ohne Tankbuch keine Tankzeilen
+    view = mgr.history_view(other)
+    assert view["fuel_costs"] is None and view["all_costs"] is None
+
+
 async def test_fuel_log_service_websocket_and_sensors(hass, hass_ws_client):
     entry = await setup_entry(hass)
     vid = await add_vehicle(hass, odometer=1000, fuel={"enabled": True})
