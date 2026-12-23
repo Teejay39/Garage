@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0
+
+- **New:** A second design for the cards, **Cards**. Every item is a card with an icon and a colored edge, the top shows the state of the vehicle ("All in order", "2 due soon", "1 overdue"), the buttons sit at the bottom. The classic design stays the default and is unchanged.
+- **New:** *Card design* in the settings (cog) and a *Design* option in the editor of the Garage card and the view card (`design: auto | classic | cards`, default `auto` = as in the settings), so the wall display can keep another design than the phone.
+- **Changed:** With the Cards design and *Show what is due next first* on, the items are grouped into **Due soon** (overdue first) and **All good**, and the tires are sorted in. Off: fixed order with the tires as their own block, as before. On a wide card, vehicles are still shown side by side.
+- **Changed:** The insurance date says **"Switch by 30/11/2027"** (German: "Wechseln bis 30.11.2027") instead of "Target:" in both designs and in the view card. Inspection, service and mileage keep "Target".
+
 ## 0.11.1
 
 - **Fixed:** The card compared itself to a version number that had not been updated since 0.9.1, so it always thought it was outdated. It now reads its version from the address it was loaded from and can no longer get out of sync. The automatic reload after an update works again.

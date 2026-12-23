@@ -12,6 +12,7 @@ CONF_SUMMER_FROM = "summer_from"
 CONF_NOTIFY = "notify_targets"
 CONF_TIRE_MAX_AGE = "tire_max_age_years"
 CONF_SORT_DUE = "sort_by_due"
+CONF_CARD_DESIGN = "card_design"
 CONF_SHOW_FUEL = "show_fuel"
 CONF_RECEIPT_AI = "receipt_ai_entity"  # AI-Task-Entität für Beleg-Bilder; leer = aus
 
@@ -24,6 +25,8 @@ DEFAULT_WINTER_FROM = "10-15"  # ab hier gelten Winterreifen (Monat-Tag)
 DEFAULT_SUMMER_FROM = "04-15"  # ab hier gelten Sommerreifen
 DEFAULT_SHOW_FUEL = True  # Karte: Tankbuch zeigen; aus = Tankbuch überall ausgeblendet
 DEFAULT_SORT_DUE = True  # Karte: Nächstes zuerst; aus = feste Reihenfolge
+CARD_DESIGNS = ("classic", "cards")  # Aussehen der Karte; Standard bleibt das bisherige
+DEFAULT_CARD_DESIGN = "classic"
 DEFAULT_TIRE_MAX_AGE = 6  # Jahre; Reifenhersteller empfehlen, ab etwa 6 Jahren zu prüfen und spätestens nach 10 zu tauschen
 
 TIRE_AGE_LEAD_DAYS = 90  # so früh vor dem Höchstalter wird gewarnt (man muss neue Reifen kaufen)
@@ -37,7 +40,7 @@ EVENT_REMINDER = f"{DOMAIN}_reminder"
 
 PLATFORMS = ["sensor", "binary_sensor"]
 
-FRONTEND_VERSION = "0.11.1"
+FRONTEND_VERSION = "0.12.0"
 CARD_URL = "/garage_static/garage-card.js"
 # Unter /api/, weil der Service Worker von Home Assistant dort nie etwas zwischenspeichert
 LOADER_URL = "/api/garage/card.js"

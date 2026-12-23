@@ -27,6 +27,7 @@ from .const import (
     CONF_RECEIPT_AI,
     CONF_SHOW_FUEL,
     CONF_SORT_DUE,
+    CONF_CARD_DESIGN,
     CONF_TIRE_MAX_AGE,
     CONF_WINTER_FROM,
     DEFAULT_CANCEL_MD,
@@ -38,6 +39,8 @@ from .const import (
     DEFAULT_SUMMER_FROM,
     DEFAULT_SHOW_FUEL,
     DEFAULT_SORT_DUE,
+    DEFAULT_CARD_DESIGN,
+    CARD_DESIGNS,
     DEFAULT_TIRE_MAX_AGE,
     DEFAULT_WINTER_FROM,
     DOMAIN,
@@ -325,6 +328,9 @@ class GarageManager:
     def settings_view(self) -> dict[str, Any]:
         """Alle Einstellungen für die Karte (mit Standardwerten)."""
         reminder = self.reminder_time
+        design = self._opt(CONF_CARD_DESIGN, DEFAULT_CARD_DESIGN)
+        if design not in CARD_DESIGNS:
+            design = DEFAULT_CARD_DESIGN
         return {
             "language": self._opt(CONF_LANGUAGE, DEFAULT_LANGUAGE),
             "lead_days": self.lead_days,
@@ -333,6 +339,7 @@ class GarageManager:
             "overdue_repeat_days": self.overdue_repeat,
             "tire_max_age_years": self.tire_max_age,
             "sort_by_due": bool(self._opt(CONF_SORT_DUE, DEFAULT_SORT_DUE)),
+            "card_design": design,
             "show_fuel": bool(self._opt(CONF_SHOW_FUEL, DEFAULT_SHOW_FUEL)),
             "receipt_ai": str(self._opt(CONF_RECEIPT_AI, "") or ""),
             "winter_from": f"{self.winter_md[0]:02d}-{self.winter_md[1]:02d}",
@@ -368,6 +375,11 @@ class GarageManager:
             if not isinstance(data["sort_by_due"], bool):
                 return "invalid_sort_by_due"
             options[CONF_SORT_DUE] = data["sort_by_due"]
+
+        if "card_design" in data:
+            if data["card_design"] not in CARD_DESIGNS:
+                return "invalid_card_design"
+            options[CONF_CARD_DESIGN] = data["card_design"]
 
         if "show_fuel" in data:
             if not isinstance(data["show_fuel"], bool):

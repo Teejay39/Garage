@@ -3,7 +3,7 @@
 /* Kommt aus der Adresse, unter der die Karte geladen wurde (?v=<Version>-<Hash>), damit erkennt die Karte, dass der Browser
    eine alte Version geladen hat. Der Wert im Notfall muss zu FRONTEND_VERSION in const.py passen (ein Test prüft das). */
 const CARD_VERSION = (() => {
-  try { return new URL(import.meta.url).searchParams.get("v").split("-")[0]; } catch (e) { return "0.11.1"; }
+  try { return new URL(import.meta.url).searchParams.get("v").split("-")[0]; } catch (e) { return "0.12.0"; }
 })();
 
 /* ===================== Automatisch neu laden nach einem Update =====================
@@ -178,7 +178,8 @@ const dotToMonth = (code) => {
 };
 const SEVERITY = { overdue: 0, soon: 1, ok: 2, unset: 3 };
 const FIXED_ORDER = { ins_start: 0, tuv: 1, service: 2, ins_km: 3, ins_change: 4, custom: 5, tires: 6, tire_age: 7 };
-const CARD_DEFAULTS = { title: "", vehicle: "", show_add: true };
+const CARD_DEFAULTS = { title: "", vehicle: "", show_add: true, design: "auto" };
+const KIND_ICON = { tuv: "mdi:clipboard-check-outline", service: "mdi:wrench", ins_km: "mdi:shield-outline", ins_change: "mdi:shield-outline", ins_start: "mdi:shield-check-outline", tires: "mdi:tire", tire_age: "mdi:tire", custom: "mdi:bell-outline" };
 const BADGE_DEFAULTS = { vehicle: "", icon: "mdi:car-wrench", show_next: true };
 
 /* Foto verkleinern (lange Seite höchstens 1600 px, JPEG): Belege sind danach meist unter 500 KB */
@@ -301,6 +302,27 @@ const STYLE = `
   .hhead { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
   .hhead .sp { flex: 1; }
   .hhead .ghead { margin: 0; }
+  .vc .vtop2 { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin: 0 0 12px; }
+  .vc .vname { font-size: 1.25rem; font-weight: 600; }
+  .vc .vtop2 .meta { display: block; margin: 2px 0 0; }
+  .vc .vtop2 .meta span { display: block; }
+  .pill { flex: none; padding: 4px 12px; border-radius: 16px; font-size: 0.8rem; font-weight: 500; white-space: nowrap; color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); }
+  .pill.ok { --c: var(--success-color, #43a047); }
+  .pill.soon { --c: var(--warning-color, #ffa600); }
+  .pill.overdue { --c: var(--error-color, #db4437); }
+  .vc .ghead.cap { margin: 14px 4px 8px; }
+  .vc .item { --c: var(--disabled-text-color, #9e9e9e); box-sizing: border-box; display: flex; gap: 12px; margin: 0 0 10px; padding: 12px; border-radius: 12px; border-left: 4px solid var(--c); background: color-mix(in srgb, var(--primary-text-color) 5%, transparent); }
+  .vc .item.ok { --c: var(--success-color, #43a047); }
+  .vc .item.soon { --c: var(--warning-color, #ffa600); }
+  .vc .item.overdue { --c: var(--error-color, #db4437); }
+  .vc .item .ico { flex: none; width: 24px; padding-top: 1px; color: var(--secondary-text-color); }
+  .vc .item .ico ha-icon { --mdc-icon-size: 22px; }
+  .vc .item .ibody { flex: 1; min-width: 0; }
+  .vc .group { padding: 10px 10px 6px; background: color-mix(in srgb, var(--primary-text-color) 4%, transparent); }
+  .vc .group .item { background: color-mix(in srgb, var(--primary-text-color) 6%, transparent); }
+  .vc .panel { margin: -2px 0 10px; }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .acts .icon-btn { flex: 1 1 auto; justify-content: center; padding: 10px 12px; border-radius: 20px; background: var(--secondary-background-color); font-size: 0.85rem; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 `;
 
@@ -447,7 +469,7 @@ class GarageBase extends HTMLElement {
       const targets = [];
       if (item.due_date) targets.push(kind === "tuv" ? this._fmtMonth(item.due_date) : this._fmtDate(item.due_date));
       if (item.due_km != null) targets.push(this._km(item.due_km));
-      sub = [...rest.map((x) => x), targets.length ? this._t("target", { value: targets.join(" / ") }) : ""].filter(Boolean).join(" · ");
+      sub = [...rest.map((x) => x), targets.length ? this._t(kind === "ins_change" ? "target_change" : "target", { value: targets.join(" / ") }) : ""].filter(Boolean).join(" · ");
     }
     // Alle Balken füllen sich, je näher die Fälligkeit rückt (voll = fällig oder überfällig, dann rot).
     // Laufleistung: Gefahrenes (passt zum Text "x von y km"); sonst der schon vergangene Teil der Zeit bzw. Strecke.
@@ -484,6 +506,21 @@ class GarageCard extends GarageBase {
     this._hist = null;
     this._sig = "";
     this._flash = "";
+  }
+
+  /* Aussehen: pro Karte gewählt (design) oder aus den Einstellungen ("auto") */
+  _design() {
+    const own = this._cfg?.design;
+    if (own === "classic" || own === "cards") return own;
+    return this._data?.settings?.card_design === "cards" ? "cards" : "classic";
+  }
+
+  _statusPill(v) {
+    if (!v.items?.length) return null;
+    const overdue = v.items.filter((i) => i.status === "overdue").length;
+    const soon = v.items.filter((i) => i.status === "soon").length;
+    const [cls, text] = overdue ? ["overdue", this._t("status_overdue", { n: overdue })] : soon ? ["soon", this._t("status_soon", { n: soon })] : ["ok", this._t("status_ok")];
+    return h("span", { class: `pill ${cls}`, text });
   }
 
   /* Die Ansichtskarte (GarageViewCard) überschreibt das: nur lesen, nichts ändern */
@@ -574,21 +611,34 @@ class GarageCard extends GarageBase {
     meta.push(h("span", { text: v.odometer != null ? this._km(v.odometer) : this._t("no_odometer") }));
     if (v.avg_km_month) meta.push(h("span", { text: this._t("per_month", { km: this._fmtNum(v.avg_km_month) }) }));
     if (v.costs?.year) meta.push(h("span", { text: this._t("costs_year_short", { amount: this._money(v.costs.year) }) }));
-    meta.push(h("span", { class: "sp" }));
+    const btns = [];
+    const cards = this._design() === "cards";
     const histOpen = this._ui.history === v.id;
-    meta.push(h("button", {
+    btns.push(h("button", {
       type: "button", class: "icon-btn", "aria-pressed": String(histOpen),
       onclick: () => this._setUi({ history: histOpen ? null : v.id, hform: null, km: null, form: null, open: null }),
     }, h("ha-icon", { icon: "mdi:history" }), this._t("history")));
     if (v.odometer_writable && !this._ro) {
-      meta.push(h("button", { type: "button", class: "icon-btn", onclick: () => this._setUi({ km: v.id, form: null, open: null }) }, h("ha-icon", { icon: "mdi:counter" }), this._t("enter_km")));
+      btns.push(h("button", { type: "button", class: "icon-btn", onclick: () => this._setUi({ km: v.id, form: null, open: null }) }, h("ha-icon", { icon: "mdi:counter" }), this._t("enter_km")));
     }
-    if (!this._ro) meta.push(h("button", { type: "button", class: "icon-btn", "aria-label": this._t("edit"), onclick: () => this._setUi({ edit: v.id, km: null, form: null, history: null, hform: null }) }, h("ha-icon", { icon: "mdi:pencil" }), this._t("edit")));
+    if (!this._ro) btns.push(h("button", { type: "button", class: "icon-btn", "aria-label": this._t("edit"), onclick: () => this._setUi({ edit: v.id, km: null, form: null, history: null, hform: null }) }, h("ha-icon", { icon: "mdi:pencil" }), this._t("edit")));
 
-    const nodes = [
-      h("div", { class: "vtop" }, h("span", { class: "vname", text: v.name }), v.plate ? h("span", { class: "plate", text: v.plate }) : null),
-      h("div", { class: "meta" }, meta),
-    ];
+    let nodes;
+    if (cards) {
+      // Kopf: Name, Kennzeichen · km, Durchschnitt · Kosten und rechts die Gesamtlage; die Knöpfe stehen unten
+      const odo = meta.slice(0, 1).map((m) => m.textContent);
+      const rest = meta.slice(1).map((m) => m.textContent);
+      nodes = [h("div", { class: "vtop2" },
+        h("div", {}, h("span", { class: "vname", text: v.name }),
+          h("div", { class: "meta" }, [[v.plate, ...odo].filter(Boolean).join(" · "), rest.join(" · ")].filter(Boolean).map((t) => h("span", { text: t })))),
+        this._statusPill(v))];
+    } else {
+      meta.push(h("span", { class: "sp" }), ...btns);
+      nodes = [
+        h("div", { class: "vtop" }, h("span", { class: "vname", text: v.name }), v.plate ? h("span", { class: "plate", text: v.plate }) : null),
+        h("div", { class: "meta" }, meta),
+      ];
+    }
     if (this._ui.km === v.id) nodes.push(this._kmForm(v));
     if (this._ui.history === v.id) {
       nodes.push(this._historyBlock(v));
@@ -602,36 +652,46 @@ class GarageCard extends GarageBase {
       this._itemRow(v, item),
       ...(!this._ro && this._ui.open === `${v.id}:${item.id}` ? [this._itemPanel(v, item)] : []),
     ]);
+    const grouped = cards && this._data?.settings?.sort_by_due !== false;
+    if (grouped) {
+      // Kartenansicht nach Dringlichkeit: erst was bald fällig ist, dann der Rest (Reifen sind einsortiert)
+      const due = items.filter((i) => i.status === "overdue" || i.status === "soon");
+      const fine = items.filter((i) => !due.includes(i));
+      if (due.length) nodes.push(h("div", { class: "ghead cap", text: this._t("group_due") }), ...rows(due));
+      if (fine.length) nodes.push(h("div", { class: "ghead cap", text: this._t("group_ok") }), ...rows(fine));
+    }
     // TÜV, Service, Versicherung usw. oben, die Reifen als eigener, hinterlegter Abschnitt darunter
-    nodes.push(...rows(items.filter((i) => !isTire(i))));
-    const tires = items.filter(isTire);
+    if (!grouped) nodes.push(...rows(items.filter((i) => !isTire(i))));
+    const tires = grouped ? [] : items.filter(isTire);
     if (tires.length) {
       nodes.push(h("div", { class: "group" },
         h("div", { class: "ghead" }, h("ha-icon", { icon: "mdi:tire" }), h("span", { text: this._t("group_tires") })),
         ...rows(tires)));
     }
     if (v.fuel?.enabled && this._data?.settings?.show_fuel !== false) nodes.push(this._fuelBlock(v));
+    if (cards) nodes.push(h("div", { class: "acts" }, btns));
     if (this._flash === v.id) nodes.push(h("p", { class: "err", role: "alert", text: this._t("save_failed") }));
-    return h("section", { class: "veh" }, nodes);
+    return h("section", { class: cards ? "veh vc" : "veh" }, nodes);
   }
 
   _itemRow(v, item) {
     const info = this._itemInfo(item);
     const key = `${v.id}:${item.id}`;
     const open = this._ui.open === key;
-    if (this._ro) {
-      return h("div", { class: `item ro ${item.status}` },
-        h("span", { class: "line" }, h("span", { class: "lbl", text: info.label }), h("span", { class: "val", text: info.main })),
-        h("span", { class: "bar" }, h("span", { class: "fill", style: `width: ${info.pct}%` })),
-        info.sub ? h("span", { class: "sub", text: info.sub }) : null);
-    }
+    const parts = [
+      h("span", { class: "line" }, h("span", { class: "lbl", text: info.label }), h("span", { class: "val", text: info.main })),
+      h("span", { class: "bar" }, h("span", { class: "fill", style: `width: ${info.pct}%` })),
+      info.sub ? h("span", { class: "sub", text: info.sub }) : null,
+    ];
+    // Kartenansicht: Symbol links, Text daneben
+    const inner = this._design() === "cards"
+      ? [h("span", { class: "ico" }, h("ha-icon", { icon: KIND_ICON[item.kind] || "mdi:bell-outline" })), h("span", { class: "ibody" }, parts)]
+      : parts;
+    if (this._ro) return h("div", { class: `item ro ${item.status}` }, inner);
     return h("button", {
       type: "button", class: `item ${item.status}`, "aria-expanded": String(open),
       onclick: () => this._setUi({ open: open ? null : key, form: null, km: null }),
-    },
-    h("span", { class: "line" }, h("span", { class: "lbl", text: info.label }), h("span", { class: "val", text: info.main })),
-    h("span", { class: "bar" }, h("span", { class: "fill", style: `width: ${info.pct}%` })),
-    info.sub ? h("span", { class: "sub", text: info.sub }) : null);
+    }, inner);
   }
 
   _itemPanel(v, item) {
@@ -1126,6 +1186,10 @@ class GarageCard extends GarageBase {
       h("div", { class: "vname", text: this._t("settings") }),
       h("div", { class: "meta" }),
       h("label", { class: "fld" }, h("span", { text: this._t("set_language") }), language),
+      h("label", { class: "fld" }, h("span", { text: this._t("set_design") }),
+        h("select", { onchange: (e) => { draft.card_design = e.target.value; } },
+          ["classic", "cards"].map((d) => h("option", { value: d, text: this._t(`design_${d}`), selected: (draft.card_design || "classic") === d })))),
+      h("p", { class: "hint", text: this._t("set_design_hint") }),
       h("label", { class: "chk" },
         h("input", { type: "checkbox", checked: draft.sort_by_due !== false, onchange: (e) => { draft.sort_by_due = e.target.checked; } }),
         this._t("set_sort")),
@@ -1459,6 +1523,8 @@ class GarageEditorBase extends HTMLElement {
   }
 }
 
+const designs = (lang) => ["auto", "classic", "cards"].map((d) => ({ value: d, label: tr(lang, `opt_design_${d}`) }));
+
 class GarageCardEditor extends GarageEditorBase {
   get _defaults() { return CARD_DEFAULTS; }
   get _prefix() { return "ed_card_"; }
@@ -1467,17 +1533,19 @@ class GarageCardEditor extends GarageEditorBase {
       { name: "title", selector: { text: {} } },
       { name: "vehicle", selector: select(vehicles) },
       { name: "show_add", selector: { boolean: {} } },
+      { name: "design", selector: select(designs(lang)) },
     ];
   }
 }
 
 class GarageViewCardEditor extends GarageEditorBase {
-  get _defaults() { return { title: "", vehicle: "" }; }
+  get _defaults() { return { title: "", vehicle: "", design: "auto" }; }
   get _prefix() { return "ed_card_"; }
   _fields(lang, select, vehicles) {
     return [
       { name: "title", selector: { text: {} } },
       { name: "vehicle", selector: select(vehicles) },
+      { name: "design", selector: select(designs(lang)) },
     ];
   }
 }
