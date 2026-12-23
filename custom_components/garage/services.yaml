@@ -2,7 +2,7 @@ set_odometer:
   fields:
     vehicle:
       required: true
-      example: Passat
+      example: Family car
       selector:
         text:
     km:
@@ -18,7 +18,7 @@ set_insurance_start:
   fields:
     vehicle:
       required: true
-      example: Passat
+      example: Family car
       selector:
         text:
     km:
@@ -34,7 +34,7 @@ complete_item:
   fields:
     vehicle:
       required: true
-      example: Passat
+      example: Family car
       selector:
         text:
     item:
@@ -77,7 +77,7 @@ add_fuel:
   fields:
     vehicle:
       required: true
-      example: Passat
+      example: Family car
       selector:
         text:
     date:
@@ -126,11 +126,11 @@ import_receipt:
   fields:
     vehicle:
       required: true
-      example: Passat
+      example: Family car
       selector:
         text:
     file:
-      example: /config/garage_receipts/Passat/beleg.pdf
+      example: /config/garage_receipts/Family car/beleg.pdf
       selector:
         text:
     data:

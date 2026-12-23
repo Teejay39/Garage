@@ -7,7 +7,7 @@
 ```yaml
 type: custom:garage-card
 title: Garage      # leave empty for no heading
-vehicle: Passat    # only this vehicle (name, plate or ID); empty = all
+vehicle: Family car    # only this vehicle (name, plate or ID); empty = all
 show_add: true     # show the "Add vehicle" button
 design: auto       # auto = as in the settings, classic or modern
 language: auto     # auto, de or en
@@ -29,7 +29,7 @@ On a wide card (about 700 px and more, for example a wide section or the panel v
 ```yaml
 type: custom:garage-view-card
 title: Garage    # leave empty for no heading
-vehicle: Passat  # empty = all vehicles
+vehicle: Family car  # empty = all vehicles
 design: auto     # auto = as in the settings, classic or modern
 ```
 
@@ -50,7 +50,7 @@ Add it with **Add card**, search for `mini` or `Garage`, or by hand:
 
 ```yaml
 type: custom:garage-badge
-vehicle: Passat          # empty = all vehicles
+vehicle: Family car          # empty = all vehicles
 show_next: true          # also show what is due next (when all is fine too)
 icon: mdi:car-wrench
 tap_action:

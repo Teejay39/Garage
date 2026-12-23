@@ -35,8 +35,8 @@ Example, from an automation that runs when you fill up and enter the odometer in
 ```yaml
 action: garage.set_odometer
 data:
-  vehicle: Passat
-  km: "{{ states('input_number.passat_km') | int }}"
+  vehicle: Family car
+  km: "{{ states('input_number.family_car_km') | int }}"
 ```
 
 ## Events and notifications

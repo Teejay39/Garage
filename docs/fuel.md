@@ -68,7 +68,7 @@ What happens next:
 ```yaml
 action: garage.import_receipt
 data:
-  vehicle: Passat            # name, plate or ID
+  vehicle: Family car            # name, plate or ID
   file: /config/www/receipts/pace-2026-12-16.pdf   # a file under /config, or in a folder from allowlist_external_dirs
 ```
 
@@ -106,7 +106,7 @@ actions:
           response_variable: pdf
         - action: garage.import_receipt
           data:
-            vehicle: Passat
+            vehicle: Family car
             data: "{{ pdf['part_data'] }}"
             filename: "pace-{{ trigger.event.data['uid'] }}.pdf"
 ```
