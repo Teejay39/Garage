@@ -149,7 +149,7 @@
   "badge_next": "Next: {item}",
   "group_tires": "Tires",
   "set_sort": "Show what is due next first",
-  "set_sort_hint": "Off: fixed order (inspection, service, insurance, custom items), the tires stay at the bottom. With the Cards design, on means the groups \"Due soon\" and \"All good\", with the tires sorted in.",
+  "set_sort_hint": "Off: fixed order (inspection, service, insurance, custom items). The tires always stay separate at the bottom. With the Modern design, on means the groups \"Due soon\" and \"All good\".",
   "tires_change_in": "Change {when}",
   "no_items_ro": "Nothing tracked.",
   "f_tire_dot_hint": "It is on the tire sidewall after “DOT”. The last four digits are week and year: 2321 = week 23 of 2021. Month and year are then filled in automatically.",
@@ -238,10 +238,10 @@
   "target_change": "Switch by {value}",
   "set_design": "Card design",
   "design_classic": "Classic",
-  "design_cards": "Cards",
-  "set_design_hint": "Classic is the list you know. Cards shows every item as a card with an icon and a colored edge. The Garage card and the view card use this unless you pick another one in the card editor.",
+  "set_design_hint": "Classic is the list you know. Modern shows every item as a card with an icon and a colored edge. The Garage card and the view card use this unless you pick another one in the card editor.",
   "ed_card_design": "Design",
   "opt_design_auto": "As in the settings",
   "opt_design_classic": "Classic",
-  "opt_design_cards": "Cards"
+  "design_modern": "Modern",
+  "opt_design_modern": "Modern"
 }

@@ -319,7 +319,8 @@ const STYLE = `
   .vc .item .ico ha-icon { --mdc-icon-size: 22px; }
   .vc .item .ibody { flex: 1; min-width: 0; }
   .vc .group { padding: 10px 10px 6px; background: color-mix(in srgb, var(--primary-text-color) 4%, transparent); }
-  .vc .group .item { background: color-mix(in srgb, var(--primary-text-color) 6%, transparent); }
+  .vc .tsep { margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--divider-color); }
+  .vc .tsep .ghead { margin: 0 4px 10px; }
   .vc .panel { margin: -2px 0 10px; }
   .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .acts .icon-btn { flex: 1 1 auto; justify-content: center; padding: 10px 12px; border-radius: 20px; background: var(--secondary-background-color); font-size: 0.85rem; }
@@ -511,8 +512,8 @@ class GarageCard extends GarageBase {
   /* Aussehen: pro Karte gewählt (design) oder aus den Einstellungen ("auto") */
   _design() {
     const own = this._cfg?.design;
-    if (own === "classic" || own === "cards") return own;
-    return this._data?.settings?.card_design === "cards" ? "cards" : "classic";
+    if (own === "classic" || own === "modern") return own;
+    return this._data?.settings?.card_design === "modern" ? "modern" : "classic";
   }
 
   _statusPill(v) {
@@ -612,7 +613,7 @@ class GarageCard extends GarageBase {
     if (v.avg_km_month) meta.push(h("span", { text: this._t("per_month", { km: this._fmtNum(v.avg_km_month) }) }));
     if (v.costs?.year) meta.push(h("span", { text: this._t("costs_year_short", { amount: this._money(v.costs.year) }) }));
     const btns = [];
-    const cards = this._design() === "cards";
+    const modern = this._design() === "modern";
     const histOpen = this._ui.history === v.id;
     btns.push(h("button", {
       type: "button", class: "icon-btn", "aria-pressed": String(histOpen),
@@ -624,7 +625,7 @@ class GarageCard extends GarageBase {
     if (!this._ro) btns.push(h("button", { type: "button", class: "icon-btn", "aria-label": this._t("edit"), onclick: () => this._setUi({ edit: v.id, km: null, form: null, history: null, hform: null }) }, h("ha-icon", { icon: "mdi:pencil" }), this._t("edit")));
 
     let nodes;
-    if (cards) {
+    if (modern) {
       // Kopf: Name, Kennzeichen · km, Durchschnitt · Kosten und rechts die Gesamtlage; die Knöpfe stehen unten
       const odo = meta.slice(0, 1).map((m) => m.textContent);
       const rest = meta.slice(1).map((m) => m.textContent);
@@ -652,26 +653,28 @@ class GarageCard extends GarageBase {
       this._itemRow(v, item),
       ...(!this._ro && this._ui.open === `${v.id}:${item.id}` ? [this._itemPanel(v, item)] : []),
     ]);
-    const grouped = cards && this._data?.settings?.sort_by_due !== false;
+    const grouped = modern && this._data?.settings?.sort_by_due !== false;
+    const main = items.filter((i) => !isTire(i));
+    const tires = items.filter(isTire);
     if (grouped) {
-      // Kartenansicht nach Dringlichkeit: erst was bald fällig ist, dann der Rest (Reifen sind einsortiert)
-      const due = items.filter((i) => i.status === "overdue" || i.status === "soon");
-      const fine = items.filter((i) => !due.includes(i));
+      // Moderne Ansicht nach Dringlichkeit: erst was bald fällig ist, dann der Rest
+      const due = main.filter((i) => i.status === "overdue" || i.status === "soon");
+      const fine = main.filter((i) => !due.includes(i));
       if (due.length) nodes.push(h("div", { class: "ghead cap", text: this._t("group_due") }), ...rows(due));
       if (fine.length) nodes.push(h("div", { class: "ghead cap", text: this._t("group_ok") }), ...rows(fine));
+    } else {
+      nodes.push(...rows(main));
     }
-    // TÜV, Service, Versicherung usw. oben, die Reifen als eigener, hinterlegter Abschnitt darunter
-    if (!grouped) nodes.push(...rows(items.filter((i) => !isTire(i))));
-    const tires = grouped ? [] : items.filter(isTire);
+    // Die Reifen stehen immer getrennt darunter: klassisch als hinterlegter Kasten, modern nur mit einer Trennlinie
     if (tires.length) {
-      nodes.push(h("div", { class: "group" },
+      nodes.push(h("div", { class: modern ? "tsep" : "group" },
         h("div", { class: "ghead" }, h("ha-icon", { icon: "mdi:tire" }), h("span", { text: this._t("group_tires") })),
         ...rows(tires)));
     }
     if (v.fuel?.enabled && this._data?.settings?.show_fuel !== false) nodes.push(this._fuelBlock(v));
-    if (cards) nodes.push(h("div", { class: "acts" }, btns));
+    if (modern) nodes.push(h("div", { class: "acts" }, btns));
     if (this._flash === v.id) nodes.push(h("p", { class: "err", role: "alert", text: this._t("save_failed") }));
-    return h("section", { class: cards ? "veh vc" : "veh" }, nodes);
+    return h("section", { class: modern ? "veh vc" : "veh" }, nodes);
   }
 
   _itemRow(v, item) {
@@ -684,7 +687,7 @@ class GarageCard extends GarageBase {
       info.sub ? h("span", { class: "sub", text: info.sub }) : null,
     ];
     // Kartenansicht: Symbol links, Text daneben
-    const inner = this._design() === "cards"
+    const inner = this._design() === "modern"
       ? [h("span", { class: "ico" }, h("ha-icon", { icon: KIND_ICON[item.kind] || "mdi:bell-outline" })), h("span", { class: "ibody" }, parts)]
       : parts;
     if (this._ro) return h("div", { class: `item ro ${item.status}` }, inner);
@@ -1188,7 +1191,7 @@ class GarageCard extends GarageBase {
       h("label", { class: "fld" }, h("span", { text: this._t("set_language") }), language),
       h("label", { class: "fld" }, h("span", { text: this._t("set_design") }),
         h("select", { onchange: (e) => { draft.card_design = e.target.value; } },
-          ["classic", "cards"].map((d) => h("option", { value: d, text: this._t(`design_${d}`), selected: (draft.card_design || "classic") === d })))),
+          ["classic", "modern"].map((d) => h("option", { value: d, text: this._t(`design_${d}`), selected: (draft.card_design || "classic") === d })))),
       h("p", { class: "hint", text: this._t("set_design_hint") }),
       h("label", { class: "chk" },
         h("input", { type: "checkbox", checked: draft.sort_by_due !== false, onchange: (e) => { draft.sort_by_due = e.target.checked; } }),
@@ -1523,7 +1526,7 @@ class GarageEditorBase extends HTMLElement {
   }
 }
 
-const designs = (lang) => ["auto", "classic", "cards"].map((d) => ({ value: d, label: tr(lang, `opt_design_${d}`) }));
+const designs = (lang) => ["auto", "classic", "modern"].map((d) => ({ value: d, label: tr(lang, `opt_design_${d}`) }));
 
 class GarageCardEditor extends GarageEditorBase {
   get _defaults() { return CARD_DEFAULTS; }

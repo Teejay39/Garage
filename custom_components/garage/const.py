@@ -25,7 +25,7 @@ DEFAULT_WINTER_FROM = "10-15"  # ab hier gelten Winterreifen (Monat-Tag)
 DEFAULT_SUMMER_FROM = "04-15"  # ab hier gelten Sommerreifen
 DEFAULT_SHOW_FUEL = True  # Karte: Tankbuch zeigen; aus = Tankbuch überall ausgeblendet
 DEFAULT_SORT_DUE = True  # Karte: Nächstes zuerst; aus = feste Reihenfolge
-CARD_DESIGNS = ("classic", "cards")  # Aussehen der Karte; Standard bleibt das bisherige
+CARD_DESIGNS = ("classic", "modern")  # Aussehen der Karte; Standard bleibt das bisherige
 DEFAULT_CARD_DESIGN = "classic"
 DEFAULT_TIRE_MAX_AGE = 6  # Jahre; Reifenhersteller empfehlen, ab etwa 6 Jahren zu prüfen und spätestens nach 10 zu tauschen
 

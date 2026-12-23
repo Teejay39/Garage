@@ -40,7 +40,7 @@ The card and the notifications are available in **English and German**, and more
 - **Reminders** to the people of a vehicle: when something becomes due soon, when it is overdue and every 7 days after that (configurable)
 - **Costs and history:** every item you tick off is kept per vehicle, with an optional cost and note. Add your own
   entries (repairs, a new battery, a car wash) and see what the car cost this year, in the last 12 months and in total
-- **Two designs:** the classic list or **Cards**, where every item is a card with an icon and a colored edge, grouped into "Due soon" and "All good". Chosen in the settings, and per card if you like
+- **Two designs:** the classic list or **Modern**, where every item is a card with an icon and a colored edge, grouped into "Due soon" and "All good". Chosen in the settings, and per card if you like
 - **View card:** the full overview, but read-only, for wall displays or family members who should only look
 - **Mini display:** a tiny read-only card ("1 due soon") for a header or next to other tiles
 - **Sensors** for the odometer, the next due date, the number of open items, the insurance kilometres left and the costs this year, plus a
@@ -102,7 +102,7 @@ type: custom:garage-card
 title: Garage      # leave empty for no heading
 vehicle: Passat    # only this vehicle (name, plate or ID); empty = all
 show_add: true     # show the "Add vehicle" button
-design: auto       # auto = as in the settings, classic or cards
+design: auto       # auto = as in the settings, classic or modern
 ```
 
 | Option | Default | Meaning |
@@ -110,7 +110,7 @@ design: auto       # auto = as in the settings, classic or cards
 | `title` | empty | Heading of the card |
 | `vehicle` | all | Show only this vehicle (name, plate or ID) |
 | `show_add` | `true` | Show the button to add a vehicle |
-| `design` | `auto` | `auto` (as in the settings), `classic` or `cards`. See [Design](#design) |
+| `design` | `auto` | `auto` (as in the settings), `classic` or `modern`. See [Design](#design) |
 | `language` | `auto` | `auto`, `de` or `en`. Overrides the setting of the integration |
 
 ## View card
@@ -121,7 +121,7 @@ design: auto       # auto = as in the settings, classic or cards
 type: custom:garage-view-card
 title: Garage    # leave empty for no heading
 vehicle: Passat  # empty = all vehicles
-design: auto     # auto = as in the settings, classic or cards
+design: auto     # auto = as in the settings, classic or modern
 ```
 
 All settings (design, order, language, reminders and so on) are made in the Garage card, so there is nothing to keep in sync. Only the design can be chosen per card as well. Two vehicles are shown side by side on a wide card, just like in the Garage card.
@@ -174,12 +174,12 @@ for the vehicle and the forecast uses that.
 Two designs are built in, both with the same content:
 
 - **Classic** (default): the list with colored bars.
-- **Cards**: every item is a card with an icon, a colored edge (green, orange, red) and the bar. The top shows the state of the vehicle ("All in order", "2 due soon", "1 overdue"), the buttons sit at the bottom. With *Show what is due next first* switched on, the items are grouped into **Due soon** (overdue first) and **All good**, with the tires sorted in. Switched off, the order is fixed and the tires have their own block, like in the classic design.
+- **Modern**: every item is a card with an icon, a colored edge (green, orange, red) and the bar. The top shows the state of the vehicle ("All in order", "2 due soon", "1 overdue", tires included), the buttons sit at the bottom. With *Show what is due next first* switched on, the items are grouped into **Due soon** (overdue first) and **All good**. The tires always stand apart below, separated by a thin line, and are sorted by due date among themselves.
 
 Choose it in the settings (cog), or for a single card with `design:` in the card editor, for example to keep the view card on the wall display classic. On a wide card, vehicles stand side by side in both designs.
 
-<p align="center"><img src="docs/images/card-cards.png" alt="The Cards design" width="400"></p>
-<p align="center"><img src="docs/images/card-cards-wide.png" alt="The Cards design with two vehicles side by side" width="720"></p>
+<p align="center"><img src="docs/images/card-modern.png" alt="The Modern design" width="400"></p>
+<p align="center"><img src="docs/images/card-modern-wide.png" alt="The Modern design with two vehicles side by side" width="720"></p>
 
 ## Settings
 
@@ -190,8 +190,8 @@ Press the **cog** at the top of the card. Everything is set there and applies at
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Language | Automatic | Card and notifications: automatic (same as Home Assistant), Deutsch or English |
-| Card design | Classic | **Classic** is the list you know. **Cards** shows every item as a card, see [Design](#design). Applies to the Garage card and the view card |
-| Show what is due next first | On | Within each vehicle the most urgent item is at the top. Off: fixed order (inspection, service, insurance, custom items), the tires have their own section at the bottom. With the *Cards* design, on means the groups "Due soon" and "All good" with the tires sorted in |
+| Card design | Classic | **Classic** is the list you know. **Modern** shows every item as a card, see [Design](#design). Applies to the Garage card and the view card |
+| Show what is due next first | On | Within each vehicle the most urgent item is at the top. Off: fixed order (inspection, service, insurance, custom items). The tires always have their own section at the bottom. With the *Modern* design, on means the groups "Due soon" and "All good" |
 | Time of the reminders | 09:00 | Time of day the reminders are sent |
 | Warn … days before | 30 | Lead time for items with a date |
 | Warn … km before | 1000 | Lead distance for items with kilometres |

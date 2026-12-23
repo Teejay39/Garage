@@ -363,10 +363,10 @@ async def test_settings_via_websocket(hass, hass_ws_client):
 
     # Aussehen der Karte: Standard "classic", nur bekannte Werte
     assert mgr.settings_view()["card_design"] == "classic"
-    assert (await send(103, {"card_design": "cards"}))["success"]
-    assert entry.options["card_design"] == "cards" and mgr.snapshot()["settings"]["card_design"] == "cards"
+    assert (await send(103, {"card_design": "modern"}))["success"]
+    assert entry.options["card_design"] == "modern" and mgr.snapshot()["settings"]["card_design"] == "modern"
     assert (await send(104, {"card_design": "bunt"}))["success"] is False
-    assert entry.options["card_design"] == "cards"
+    assert entry.options["card_design"] == "modern"
 
 
 async def test_settings_change_applies_without_reload(hass, freezer):
