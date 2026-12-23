@@ -3,7 +3,7 @@
 /* Kommt aus der Adresse, unter der die Karte geladen wurde (?v=<Version>-<Hash>), damit erkennt die Karte, dass der Browser
    eine alte Version geladen hat. Der Wert im Notfall muss zu FRONTEND_VERSION in const.py passen (ein Test prüft das). */
 const CARD_VERSION = (() => {
-  try { return new URL(import.meta.url).searchParams.get("v").split("-")[0]; } catch (e) { return "0.12.0"; }
+  try { return new URL(import.meta.url).searchParams.get("v").split("-")[0]; } catch (e) { return "0.12.1"; }
 })();
 
 /* ===================== Automatisch neu laden nach einem Update =====================
@@ -60,15 +60,57 @@ const watchVersion = (connection) => {
   checkVersion(connection);
 };
 
+/* ===================== Abo auf die Daten =====================
+   Nach einem Neustart von Home Assistant ist das alte Abo auf dem Server weg, und die automatische Erneuerung der
+   Bibliothek schlägt fehl, solange die Integration noch nicht läuft. Darum verwalten wir das Abo selbst: bei jedem
+   "ready" der Verbindung neu abonnieren, und bei einem Fehler alle 5 s wiederholen, bis es klappt. */
+const subscribeGarage = (connection, onData) => {
+  let unsub = null;
+  let timer = null;
+  let stopped = false;
+  let attempt = 0;
+  const start = async () => {
+    clearTimeout(timer);
+    const current = ++attempt;
+    try {
+      const u = await connection.subscribeMessage(onData, { type: "garage/subscribe" }, { resubscribe: false });
+      if (stopped || current !== attempt) u();
+      else unsub = u;
+    } catch (e) {
+      if (!stopped && current === attempt) timer = setTimeout(start, 5000);
+    }
+  };
+  const again = () => { unsub = null; start(); }; // das alte Abo gibt es auf dem Server nicht mehr
+  connection.addEventListener("ready", again);
+  start();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    connection.removeEventListener("ready", again);
+    if (unsub) { try { unsub(); } catch (e) { /* Verbindung weg */ } }
+  };
+};
+
 /* ===================== Texte =====================
    Die Texte liegen in translations/<sprache>.json (de.json, en.json, ...). */
 const TEXTS_URL = "/garage_static/translations";
 const TR = {};
 const TR_LOADING = {};
+/* Netzwerkfehler und Serverfehler (z. B. beim Neustart von Home Assistant) werden alle 5 s wiederholt; fehlt die Datei (404),
+   gibt es die Sprache nicht. */
+const fetchTexts = async (lang, tries = 24) => {
+  try {
+    const r = await fetch(`${TEXTS_URL}/${encodeURIComponent(lang)}.json`, { cache: "no-cache" });
+    if (r.ok) return await r.json();
+    if (r.status < 500) return null;
+  } catch (e) { /* Verbindung weg */ }
+  if (tries <= 0) return null;
+  await new Promise((resolve) => setTimeout(resolve, 5000));
+  return fetchTexts(lang, tries - 1);
+};
 const loadTexts = (lang) => {
   if (!(lang in TR_LOADING)) {
-    TR_LOADING[lang] = fetch(`${TEXTS_URL}/${encodeURIComponent(lang)}.json`, { cache: "no-cache" })
-      .then((r) => (r.ok ? r.json() : null))
+    TR_LOADING[lang] = fetchTexts(lang)
       .catch(() => null)
       .then((d) => { TR[lang] = d && typeof d === "object" ? d : null; });
   }
@@ -374,16 +416,9 @@ class GarageBase extends HTMLElement {
   }
   _textsReady() { this._render(); }
 
-  async _ensureSubscribed() {
-    if (this._unsub || this._subscribing || !this._hass || !this.isConnected) return;
-    this._subscribing = true;
-    try {
-      this._unsub = await this._hass.connection.subscribeMessage((data) => this._onData(data), { type: "garage/subscribe" });
-    } catch (e) {
-      console.error("Garage: subscribe failed", e);
-    } finally {
-      this._subscribing = false;
-    }
+  _ensureSubscribed() {
+    if (this._unsub || !this._hass || !this.isConnected) return;
+    this._unsub = subscribeGarage(this._hass.connection, (data) => this._onData(data));
   }
   connectedCallback() { liveCards.add(this); this._ensureSubscribed(); }
   disconnectedCallback() { liveCards.delete(this); if (this._unsub) { this._unsub(); this._unsub = null; } }
@@ -1483,10 +1518,10 @@ class GarageEditorBase extends HTMLElement {
   _ensureVehicles() {
     if (this._vehiclesRequested || !this._hass) return;
     this._vehiclesRequested = true;
-    this._hass.connection.subscribeMessage((data) => {
+    this._unsub = subscribeGarage(this._hass.connection, (data) => {
       this._vehicles = data.vehicles || [];
       this._render();
-    }, { type: "garage/subscribe" }).then((unsub) => { this._unsub = unsub; }).catch(() => {});
+    });
   }
   disconnectedCallback() { if (this._unsub) { this._unsub(); this._unsub = null; this._vehiclesRequested = false; } }
 
@@ -1566,33 +1601,39 @@ class GarageBadgeEditor extends GarageEditorBase {
   }
 }
 
-customElements.define("garage-card", GarageCard);
-customElements.define("garage-card-editor", GarageCardEditor);
-customElements.define("garage-view-card", GarageViewCard);
-customElements.define("garage-view-card-editor", GarageViewCardEditor);
-customElements.define("garage-badge", GarageBadge);
-customElements.define("garage-badge-editor", GarageBadgeEditor);
-window.customCards = window.customCards || [];
-window.customCards.push({
-  type: "garage-card",
-  name: "Garage",
-  description: "Vehicles with inspection, service, tire change, insurance mileage and reminders",
-  preview: false,
-});
-const _deUi = String((typeof navigator !== "undefined" && navigator.language) || "").toLowerCase().startsWith("de");
-window.customCards.push({
-  type: "garage-view-card",
-  name: _deUi ? "Garage Ansicht" : "Garage view",
-  description: _deUi
-    ? "Nur-Lese-Ansicht der Garage-Karte, zum Beispiel für Wanddisplays. Nichts lässt sich ändern."
-    : "Read-only view of the Garage card, for example for wall displays. Nothing can be changed.",
-  preview: false,
-});
-window.customCards.push({
-  type: "garage-badge",
-  name: _deUi ? "Garage Mini-Anzeige" : "Garage mini display",
-  description: _deUi
-    ? "Winzige Info-Anzeige (nur lesen): ist beim Auto etwas bald fällig oder überfällig? Mini, Übersicht, TÜV, Service"
-    : "Tiny read-only info display: is anything due soon or overdue? Mini, overview, inspection, service",
-  preview: true,
-});
+const register = () => {
+  customElements.define("garage-card", GarageCard);
+  customElements.define("garage-card-editor", GarageCardEditor);
+  customElements.define("garage-view-card", GarageViewCard);
+  customElements.define("garage-view-card-editor", GarageViewCardEditor);
+  customElements.define("garage-badge", GarageBadge);
+  customElements.define("garage-badge-editor", GarageBadgeEditor);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "garage-card",
+    name: "Garage",
+    description: "Vehicles with inspection, service, tire change, insurance mileage and reminders",
+    preview: false,
+  });
+  const _deUi = String((typeof navigator !== "undefined" && navigator.language) || "").toLowerCase().startsWith("de");
+  window.customCards.push({
+    type: "garage-view-card",
+    name: _deUi ? "Garage Ansicht" : "Garage view",
+    description: _deUi
+      ? "Nur-Lese-Ansicht der Garage-Karte, zum Beispiel für Wanddisplays. Nichts lässt sich ändern."
+      : "Read-only view of the Garage card, for example for wall displays. Nothing can be changed.",
+    preview: false,
+  });
+  window.customCards.push({
+    type: "garage-badge",
+    name: _deUi ? "Garage Mini-Anzeige" : "Garage mini display",
+    description: _deUi
+      ? "Winzige Info-Anzeige (nur lesen): ist beim Auto etwas bald fällig oder überfällig? Mini, Übersicht, TÜV, Service"
+      : "Tiny read-only info display: is anything due soon or overdue? Mini, overview, inspection, service",
+    preview: true,
+  });
+};
+/* Erst definieren, wenn Home Assistant seine eigenen Elemente kennt; sonst kann die Karte beim Neustart "Konfigurationsfehler" zeigen.
+   Ohne <home-assistant> (z. B. Cast) gibt es nichts abzuwarten. */
+if (document.querySelector("home-assistant")) customElements.whenDefined("home-assistant").then(register);
+else register();

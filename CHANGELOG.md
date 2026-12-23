@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.1
+
+- **Fixed:** After a restart of Home Assistant the card could stop updating until the page was reloaded. The card now manages its subscription itself: it subscribes again every time the connection is back, and tries again every 5 seconds while the integration is still starting. The same goes for the editor and the language files.
+- **Fixed:** The card is now registered only after Home Assistant has defined its own elements, so it no longer shows a configuration error when the page loads during a restart.
+- **Changed:** Example texts in the service descriptions use the invented vehicle "Family car".
+
 ## 0.12.0
 
 - **New:** A second design for the card, **Modern**. Every item is a card with an icon and a colored edge, the top shows the state of the vehicle ("All in order", "2 due soon", "1 overdue"), the buttons sit at the bottom. The classic design stays the default and is unchanged.
