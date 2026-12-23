@@ -1,6 +1,9 @@
 # Garage
 
-![Garage](custom_components/garage/brand/logo.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="custom_components/garage/brand/dark_logo.png">
+  <img alt="Garage" src="custom_components/garage/brand/logo.png">
+</picture>
 
 A vehicle card for your Home Assistant dashboard. It keeps track of the **inspection (TÜV)**, the **service**, the
 **winter/summer tire change** and the **insurance** (annual mileage limit and the date to switch insurer), tells you
