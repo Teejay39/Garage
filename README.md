@@ -7,7 +7,7 @@ A vehicle card for your Home Assistant dashboard. It keeps track of the **inspec
 what is due soon, and sends a push notification before it is.
 The card and the notifications are available in **English and German**, and more languages can be added with a single file.
 
-<p align="center"><img src="docs/images/card.png" alt="The Garage card with two vehicles" width="400"></p>
+<p align="center"><img src="docs/images/designs.gif" alt="The designs of the Garage card: Classic and Modern" width="400"></p>
 
 ## Features
 
@@ -171,12 +171,18 @@ for the vehicle and the forecast uses that.
 
 ## Design
 
-Two designs are built in, both with the same content:
+The card comes in the designs below, all with the same content. Choose it in the settings (cog), or for a single card with `design:` in the card editor, for example to keep the view card on the wall display classic. On a wide card, vehicles stand side by side in both designs.
 
-- **Classic** (default): the list with colored bars.
-- **Modern**: every item is a card with an icon, a colored edge (green, orange, red) and the bar. The top shows the state of the vehicle ("All in order", "2 due soon", "1 overdue", tires included), the buttons sit at the bottom. With *Show what is due next first* switched on, the items are grouped into **Due soon** (overdue first) and **All good**. The tires always stand apart below, separated by a thin line, and are sorted by due date among themselves.
+### Classic
 
-Choose it in the settings (cog), or for a single card with `design:` in the card editor, for example to keep the view card on the wall display classic. On a wide card, vehicles stand side by side in both designs.
+The default: a list with colored bars. The tires have their own section at the bottom.
+
+<p align="center"><img src="docs/images/card-classic.png" alt="The Classic design" width="400"></p>
+<p align="center"><img src="docs/images/card-classic-wide.png" alt="The Classic design with two vehicles side by side" width="720"></p>
+
+### Modern
+
+Every item is a card with an icon, a colored edge (green, orange, red) and the bar. The top shows the state of the vehicle ("All in order", "2 due soon", "1 overdue", tires included), the buttons sit at the bottom. With *Show what is due next first* switched on, the items are grouped into **Due soon** (overdue first) and **All good**. The tires always stand apart below, separated by a thin line, and are sorted by due date among themselves.
 
 <p align="center"><img src="docs/images/card-modern.png" alt="The Modern design" width="400"></p>
 <p align="center"><img src="docs/images/card-modern-wide.png" alt="The Modern design with two vehicles side by side" width="720"></p>
