@@ -48,20 +48,20 @@ The card loads itself, no dashboard resource needs to be added. After an update,
 
 ## Design
 
-Choose the design in the settings (cog), or for a single card with `design:` in the card editor, for example to keep the view card on a wall display classic. On a wide card, two vehicles stand side by side in both designs.
+Click an image to see it large. Choose the design in the settings (cog), or for a single card with `design:` in the card editor, for example to keep the view card on a wall display classic. On a wide card, two vehicles stand side by side in both designs.
 
 ### Classic
 
 The default: a list with colored bars. The tires have their own section at the bottom.
 
-<p align="center"><img src="docs/images/card-classic.png" alt="The Classic design" width="400"></p>
+<p align="center"><a href="docs/images/card-classic.png"><img src="docs/images/card-classic.png" alt="The Classic design" width="300"></a></p>
 
 ### Modern
 
 Every item is a card with an icon, a colored edge (green, orange, red) and the bar. The top shows the state of the vehicle ("All in order", "2 due soon", "1 overdue", tires included), the buttons sit at the bottom. With *Show what is due next first* switched on, the items are grouped into **Due soon** (overdue first) and **All good**. The tires always stand apart below, separated by a thin line, and are sorted by due date among themselves.
 
-<p align="center"><img src="docs/images/card-modern.png" alt="The Modern design" width="400"></p>
-<p align="center"><img src="docs/images/card-modern-wide.png" alt="The Modern design with two vehicles side by side" width="720"></p>
+<p align="center"><a href="docs/images/card-modern.png"><img src="docs/images/card-modern.png" alt="The Modern design" width="300"></a></p>
+<p align="center"><a href="docs/images/card-modern-wide.png"><img src="docs/images/card-modern-wide.png" alt="The Modern design with two vehicles side by side" width="560"></a></p>
 
 ## Card options
 
