@@ -2,8 +2,8 @@
 
 ## 0.12.1
 
-- **Fixed:** After a restart of Home Assistant the card could stop updating until the page was reloaded. The card now manages its subscription itself: it subscribes again every time the connection is back, and tries again every 5 seconds while the integration is still starting. The same goes for the editor and the language files.
-- **Fixed:** The card is now registered only after Home Assistant has defined its own elements, so it no longer shows a configuration error when the page loads during a restart.
+- **Changed:** The card now manages its subscription to the data itself. It subscribes again every time the connection to Home Assistant is back and tries again every 5 seconds while the integration is still starting, so after a restart it no longer depends on a later update to get its data. The same goes for the card editor and the language files. A card that stayed stuck after a restart could not be reproduced in a test Home Assistant, so this is a safeguard.
+- **Changed:** The cards are registered only after Home Assistant has defined its own elements, so a page loaded during a restart does not show a configuration error.
 - **Changed:** Example texts in the service descriptions use the invented vehicle "Family car".
 
 ## 0.12.0
