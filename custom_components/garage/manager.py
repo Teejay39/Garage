@@ -683,7 +683,7 @@ class GarageManager:
             "odometer_writable": self.entity_writable(vehicle),
             "est_year_km": vehicle["est_year_km"],
             "avg_km_month": round(avg * 30.44) if avg else None,
-            "costs": cost_summary(self.vehicle_history(vehicle["id"]), today),
+            "costs": self.cost_parts(vehicle, today)[2],
             "items": items,
             "attention": len(attention),
             "worst": worst,
@@ -825,26 +825,28 @@ class GarageManager:
         if vehicle_id not in self.vehicles:
             return None
         entries = self.vehicle_history(vehicle_id)
-        today = dt_util.now().date()
-        maintenance = cost_summary(entries, today)
-        vehicle = self.vehicles[vehicle_id]
-        fuel = None
-        if vehicle["fuel"]["enabled"]:
-            fuel = cost_summary(
-                [{"date": e["date"], "cost": e["price"]} for e in vehicle["fuel_log"]], today
-            )
+        maintenance, fuel, total = self.cost_parts(self.vehicles[vehicle_id], dt_util.now().date())
         return {
             "entries": entries,
-            # Wartung allein, wie bisher (auch der Sensor rechnet so)
+            # Wartung allein
             "costs": maintenance,
             # Tanken und Gesamt nur, wenn das Tankbuch an ist
             "fuel_costs": fuel,
-            "all_costs": merge_cost_summaries(maintenance, fuel) if fuel else None,
+            "all_costs": total if fuel else None,
             "currency": self.hass.config.currency,
         }
 
+    def cost_parts(self, vehicle: dict[str, Any], today: date) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, Any]]:
+        """Kosten aus der Historie (Wartung), aus dem Tankbuch (nur wenn an) und beides zusammen."""
+        maintenance = cost_summary(self.vehicle_history(vehicle["id"]), today)
+        if not vehicle["fuel"]["enabled"]:
+            return maintenance, None, maintenance
+        fuel = cost_summary([{"date": e["date"], "cost": e["price"]} for e in vehicle["fuel_log"]], today)
+        return maintenance, fuel, merge_cost_summaries(maintenance, fuel)
+
     def costs_this_year(self, vehicle_id: str) -> float:
-        return cost_summary(self.vehicle_history(vehicle_id), dt_util.now().date())["year"]
+        """Kosten im laufenden Jahr, mit Tanken, wenn das Tankbuch an ist."""
+        return self.cost_parts(self.vehicles[vehicle_id], dt_util.now().date())[2]["year"]
 
     def add_history(self, vehicle_id: str, data: dict[str, Any]) -> str | None:
         """Freier Eintrag (z. B. Reparatur oder Reifenkauf ohne Fälligkeit)."""

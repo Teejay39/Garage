@@ -3,7 +3,7 @@
 ## 0.13.0
 
 - **New:** With the fuel log on, the top of the history shows the costs of **Fuel**, **Maintenance** and **All** side by side (this year, last 12 months, total). The fuel costs are the prices of the fill-ups; the single fill-ups stay in the fuel log. With the fuel log off, the history looks as before.
-- **Unchanged:** The sensor *Costs this year* and the short "this year" amount on the vehicle line still count the history only (maintenance, repairs), without fuel.
+- **Changed:** With the fuel log on, the sensor *Costs this year* and the "this year" amount on the vehicle line include the fuel costs. The sensor gets the attributes `maintenance_this_year` and `fuel_this_year` for the split. With the fuel log off, nothing changes.
 
 ## 0.12.1
 

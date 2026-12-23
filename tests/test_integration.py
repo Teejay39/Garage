@@ -664,7 +664,9 @@ async def test_history_costs_split_fuel_and_maintenance(hass, hass_ws_client):
     assert view["costs"]["total"] == 100  # Wartung allein, wie bisher
     assert view["fuel_costs"]["total"] == 70 and view["fuel_costs"]["count"] == 2 and view["fuel_costs"]["with_cost"] == 1
     assert view["all_costs"]["total"] == 170 and view["all_costs"]["year"] == 170
-    assert mgr.costs_this_year(vid) == 100  # Sensor unverändert
+    assert mgr.costs_this_year(vid) == 170  # Sensor und Fahrzeugzeile mit Tanken
+    assert mgr.vehicle_view(mgr.vehicles[vid])["costs"]["year"] == 170
+    assert mgr.costs_this_year(other) == 0
     # Ohne Tankbuch keine Tankzeilen
     view = mgr.history_view(other)
     assert view["fuel_costs"] is None and view["all_costs"] is None
