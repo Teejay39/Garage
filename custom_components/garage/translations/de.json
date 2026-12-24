@@ -21,11 +21,13 @@
     "step": {
       "init": {
         "title": "Garage",
+        "description": "„OK“ speichert eine Kategorie sofort und bringt dich hierher zurück.",
         "menu_options": {
           "general": "Allgemein",
           "notifications": "Benachrichtigungen",
           "tires": "Reifen",
-          "fuel": "Tankbuch und Belege"
+          "fuel": "Tankbuch und Belege",
+          "finish": "Fertig"
         }
       },
       "general": {

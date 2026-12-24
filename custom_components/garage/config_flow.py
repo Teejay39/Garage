@@ -99,15 +99,22 @@ class GarageOptionsFlow(OptionsFlow):
     """Menü mit Kategorien: erst Allgemein und Benachrichtigungen (wie bei allen Integrationen), dann das Eigene."""
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["general", "notifications", "tires", "fuel"])
+        return self.async_show_menu(step_id="init", menu_options=["general", "notifications", "tires", "fuel", "finish"])
 
-    def _save(self, changes: dict):
-        """Nur die Werte dieser Kategorie ändern, alle anderen bleiben."""
-        return self.async_create_entry(data={**self.config_entry.options, **changes})
+    async def _save(self, changes: dict):
+        """Sofort speichern und zurück ins Menü. Nur die Werte dieser Kategorie ändern sich, alle anderen bleiben."""
+        self.hass.config_entries.async_update_entry(
+            self.config_entry, options={**self.config_entry.options, **changes}
+        )
+        return await self.async_step_init()
+
+    async def async_step_finish(self, user_input=None):
+        """Dialog schließen. Gespeichert ist schon alles, auch wenn man ihn stattdessen mit dem X schließt."""
+        return self.async_create_entry(data=dict(self.config_entry.options))
 
     async def async_step_general(self, user_input=None):
         if user_input is not None:
-            return self._save(user_input)
+            return await self._save(user_input)
         opts = self.config_entry.options
         schema = _general_schema(opts).extend(
             {vol.Required(CONF_SORT_DUE, default=opts.get(CONF_SORT_DUE, DEFAULT_SORT_DUE)): BooleanSelector()}
@@ -147,7 +154,7 @@ class GarageOptionsFlow(OptionsFlow):
                     known.pop(entity_id, None)
             for key in (CONF_LEAD_DAYS, CONF_LEAD_KM, CONF_OVERDUE_REPEAT):
                 changes[key] = int(changes[key])
-            return self._save({**changes, CONF_NOTIFY: known})
+            return await self._save({**changes, CONF_NOTIFY: known})
 
         service = SelectSelector(
             SelectSelectorConfig(
@@ -183,7 +190,7 @@ class GarageOptionsFlow(OptionsFlow):
                     errors[f"{key}_day"] = "invalid_day"
                 changes[key] = value
             if not errors:
-                return self._save(changes)
+                return await self._save(changes)
 
         fields: dict = {}
         for key, default in SEASONS:
@@ -196,7 +203,7 @@ class GarageOptionsFlow(OptionsFlow):
 
     async def async_step_fuel(self, user_input=None):
         if user_input is not None:
-            return self._save(
+            return await self._save(
                 {CONF_SHOW_FUEL: user_input[CONF_SHOW_FUEL], CONF_RECEIPT_AI: user_input.get(CONF_RECEIPT_AI) or ""}
             )
         opts = self.config_entry.options

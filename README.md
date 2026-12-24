@@ -77,7 +77,7 @@ The read-only view card and the mini display are described in [Cards](https://gi
 
 ## Settings
 
-**Settings → Devices & services → Garage → Configure** opens a menu with four categories. The **cog** at the top of the card takes you there (only administrators see it). Everything applies at once:
+**Settings → Devices & services → Garage → Configure** opens a menu with four categories. The **cog** at the top of the card takes you there (only administrators see it). **OK** saves a category at once and brings you back to the menu, **Done** closes it.
 
 <p align="center"><img src="docs/images/settings-menu.png" alt="The settings menu with its categories" width="400"></p>
 

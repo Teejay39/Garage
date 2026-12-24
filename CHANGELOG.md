@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.1
+
+- **New: back to the menu.** After **OK** in a category you return to the settings menu and can open the next one, without opening the dialog again. Every category is saved right away. **Done** closes the dialog.
+
 ## 0.14.0
 
 - **Changed: new settings menu, the same in all my integrations.** Task Board, Garage, Valve Watch and Lebensretter now share one structure. If you know one, you know them all. You find it under **Settings → Devices & services → Garage → Configure**.

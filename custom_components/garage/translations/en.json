@@ -21,11 +21,13 @@
     "step": {
       "init": {
         "title": "Garage",
+        "description": "“OK” saves a category right away and brings you back here.",
         "menu_options": {
           "general": "General",
           "notifications": "Notifications",
           "tires": "Tires",
-          "fuel": "Fuel log and receipts"
+          "fuel": "Fuel log and receipts",
+          "finish": "Done"
         }
       },
       "general": {
