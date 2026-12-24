@@ -112,21 +112,6 @@ def ws_delete_vehicle(hass, connection, msg):
 
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): "garage/save_settings",
-        vol.Required("settings"): dict,
-    }
-)
-@callback
-def ws_save_settings(hass, connection, msg):
-    error = _manager(hass).save_settings(msg["settings"])
-    if error is None:
-        connection.send_result(msg["id"])
-    else:
-        connection.send_error(msg["id"], error, f"Invalid setting: {error}")
-
-
-@websocket_api.websocket_command(
-    {
         vol.Required("type"): "garage/set_odometer",
         vol.Required("vehicle_id"): cv.string,
         vol.Required("km"): vol.All(vol.Coerce(float), vol.Range(min=0, max=10_000_000)),
@@ -365,7 +350,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     add_extra_js_url(hass, LOADER_URL)
 
     for command in (
-        ws_version, ws_subscribe, ws_save_vehicle, ws_delete_vehicle, ws_save_settings, ws_set_odometer,
+        ws_version, ws_subscribe, ws_save_vehicle, ws_delete_vehicle, ws_set_odometer,
         ws_set_insurance_start, ws_complete, ws_history, ws_add_history, ws_update_history, ws_delete_history,
         ws_save_fuel, ws_delete_fuel, ws_parse_receipt, ws_export_csv,
     ):

@@ -33,7 +33,7 @@ vehicle: Family car  # empty = all vehicles
 design: auto     # auto = as in the settings, classic or modern
 ```
 
-All settings (design, order, language, reminders and so on) are made in the Garage card, so there is nothing to keep in sync. Only the design can be chosen per card as well. Two vehicles are shown side by side on a wide card, just like in the Garage card.
+All settings (design, order, language, reminders and so on) are made under **Settings → Devices & services → Garage → Configure**, so there is nothing to keep in sync. Only the design can be chosen per card as well. Two vehicles are shown side by side on a wide card, just like in the Garage card.
 
 <p align="center"><img src="images/view-card.png" alt="The read-only view card" width="720"></p>
 
