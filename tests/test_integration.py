@@ -43,6 +43,11 @@ async def setup_entry(hass, options=None):
     return entry
 
 
+def change_settings(hass, entry, **changes):
+    """Wie das Speichern einer Kategorie unter „Konfigurieren“."""
+    hass.config_entries.async_update_entry(entry, options={**entry.options, **changes})
+
+
 def iso(days):
     return (dt_util.now().date() + timedelta(days=days)).isoformat()
 
@@ -317,76 +322,14 @@ async def test_insurance_year_rolls_over(hass):
     assert ins["start_date"] > iso(-370) and ins["start_km"] is not None
 
 
-async def test_settings_via_websocket(hass, hass_ws_client):
-    entry = await setup_entry(hass)
-    mgr = hass.data[DOMAIN]
-    client = await hass_ws_client(hass)
-
-    async def send(msg_id, settings):
-        await client.send_json({"id": msg_id, "type": "garage/save_settings", "settings": settings})
-        while True:  # zwischendurch kommen Ereignisse
-            message = await client.receive_json()
-            if message["type"] == "result" and message["id"] == msg_id:
-                return message
-
-    view = mgr.settings_view()
-    assert view["reminder_time"] == "00:00" and view["winter_from"] == "10-15" and view["lead_days"] == 30
-
-    result = await send(1, {
-        "language": "en", "lead_days": "45", "lead_km": 1500, "reminder_time": "07:30",
-        "overdue_repeat_days": "3", "winter_from": "11-1", "summer_from": "03-20",
-        "notify": {"person.alex": "mobile_app_alex", "person.gibtsnicht": "notify.x"},
-    })
-    assert result["success"]
-    await hass.async_block_till_done()
-    assert hass.data[DOMAIN] is mgr  # kein Neuladen nötig
-    options = entry.options
-    assert options["language"] == "en" and options["lead_days"] == 45 and options["lead_km"] == 1500
-    assert options["reminder_time"] == "07:30:00" and options["overdue_repeat_days"] == 3
-    assert options["winter_from"] == "11-01" and options["summer_from"] == "03-20"
-    assert options[CONF_NOTIFY] == {"person.alex": "notify.mobile_app_alex"}  # Dienst ergänzt, Unbekannte entfernt
-    view = mgr.settings_view()
-    assert view["reminder_time"] == "07:30" and mgr.snapshot()["settings"]["lead_days"] == 45
-
-    # Ungültige Werte werden abgelehnt und ändern nichts
-    for bad in ({"winter_from": "13-45"}, {"reminder_time": "abc"}, {"lead_days": 0}, {"language": "xx"}, {"overdue_repeat_days": -1}):
-        result = await send(2, bad)
-        assert result["success"] is False, bad
-    assert entry.options["winter_from"] == "11-01" and entry.options["lead_days"] == 45
-
-    # Sortierung der Karte: standardmäßig "Nächstes zuerst", abschaltbar
-    assert mgr.settings_view()["sort_by_due"] is True
-    assert (await send(4, {"sort_by_due": False}))["success"]
-    assert entry.options["sort_by_due"] is False and mgr.snapshot()["settings"]["sort_by_due"] is False
-    assert (await send(5, {"sort_by_due": "nein"}))["success"] is False
-    assert entry.options["sort_by_due"] is False
-    assert (await send(6, {"sort_by_due": True}))["success"]
-
-    # Handy entfernen
-    assert (await send(7, {"notify": {"person.alex": ""}}))["success"]
-    assert entry.options[CONF_NOTIFY] == {}
-    assert mgr.settings_view()["show_fuel"] is True
-    assert (await send(100, {"show_fuel": False}))["success"]
-    assert mgr.snapshot()["settings"]["show_fuel"] is False
-    assert (await send(101, {"show_fuel": "nein"}))["success"] is False
-    assert (await send(102, {"show_fuel": True}))["success"]
-
-    # Aussehen der Karte: Standard "classic", nur bekannte Werte
-    assert mgr.settings_view()["card_design"] == "classic"
-    assert (await send(103, {"card_design": "modern"}))["success"]
-    assert entry.options["card_design"] == "modern" and mgr.snapshot()["settings"]["card_design"] == "modern"
-    assert (await send(104, {"card_design": "bunt"}))["success"] is False
-    assert entry.options["card_design"] == "modern"
-
-
 async def test_settings_change_applies_without_reload(hass, freezer):
     freezer.move_to(FROZEN)
     notify = async_mock_service(hass, "notify", "mobile_app_alex")
-    await setup_entry(hass, {"lead_days": 5})
+    entry = await setup_entry(hass, {"lead_days": 5})
     vid = await add_vehicle(hass, odometer=1, tuv={"due_date": "2026-12-31"})
     await hass.data[DOMAIN].async_maintenance()
     assert len(notify) == 0  # 21 Tage sind noch nicht "bald" (5 Tage Vorlauf)
-    assert hass.data[DOMAIN].save_settings({"lead_days": 30}) is None
+    change_settings(hass, entry, lead_days=30)
     await hass.async_block_till_done()
     assert hass.data[DOMAIN].vehicles[vid]["tuv"]["due_date"] == "2026-12-31"
     assert len(notify) == 1  # jetzt "bald": die Erinnerung kommt sofort
@@ -552,7 +495,7 @@ async def test_tire_dates_from_settings_reach_the_card(hass, freezer):
     assert tire_due() < "2026-12-11"  # Winterreifen wären seit 15.10. fällig
     signals = []
     unsub = async_dispatcher_connect(hass, SIGNAL_UPDATED, lambda: signals.append(1))
-    assert mgr.save_settings({"winter_from": "12-20"}) is None
+    change_settings(hass, entry, winter_from="12-20")
     await hass.async_block_till_done()
     unsub()
     assert entry.options["winter_from"] == "12-20"
@@ -562,9 +505,6 @@ async def test_tire_dates_from_settings_reach_the_card(hass, freezer):
     assert tire_due() == "2026-12-20"  # Sommerreifen sind jetzt bis 20.12. richtig
 
 
-async def test_there_is_no_separate_options_dialog(hass):
-    entry = await setup_entry(hass)
-    assert entry.supports_options is False  # alle Einstellungen liegen im Zahnrad der Karte
 async def test_tire_inventory_items_and_reminders(hass, freezer):
     freezer.move_to(FROZEN)
     notify = async_mock_service(hass, "notify", "mobile_app_alex")
@@ -639,27 +579,17 @@ async def test_tire_inventory_complete_new_tires(hass, hass_ws_client, freezer):
     assert hass.data[DOMAIN].vehicles[vid]["tire_sets"][0]["made"] == "2026-11-30"
 
 
-async def test_tire_max_age_setting(hass, hass_ws_client, freezer):
-    await preload_frontend(hass)
-    client = await hass_ws_client(hass)
+async def test_tire_max_age_setting(hass, freezer):
     freezer.move_to(FROZEN)
     entry = await setup_entry(hass)
     vid = await add_vehicle(hass, tuv={"enabled": False}, service={"enabled": False},
                             tire_sets=[{"id": "w1", "name": "Winter", "season": "winter", "made": "2021-06"}])
     mgr = hass.data[DOMAIN]
     assert mgr.settings_view()["tire_max_age_years"] == 6
-    await client.send_json({"id": 1, "type": "garage/save_settings", "settings": {"tire_max_age_years": 8}})
-    while True:
-        message = await client.receive_json()
-        if message["type"] == "result":
-            break
-    assert message["success"]
+    change_settings(hass, entry, tire_max_age_years=8)
     await hass.async_block_till_done()
     item = next(i for i in mgr.vehicle_items(mgr.vehicles[vid]) if i["id"] == "tireage_w1")
     assert item["max_age"] == 8 and item["due_date"] == "2029-06-30"
-    assert mgr.save_settings({"tire_max_age_years": 0}) == "invalid_tire_max_age_years"
-
-    assert entry.options["tire_max_age_years"] == 8
 
 
 async def test_history_costs_split_fuel_and_maintenance(hass, hass_ws_client):
@@ -932,7 +862,7 @@ async def test_receipt_photo_goes_to_the_ai_only_when_switched_on(hass, hass_ws_
     assert fake.seen == []
 
     # an: die KI liest Liter und Preis, die Temp-Dateien werden gelöscht
-    assert (await _settings(hass, client, 2, {"receipt_ai": "ai_task.test"}))["success"]
+    change_settings(hass, entry, receipt_ai_entity="ai_task.test")
     assert hass.data[DOMAIN].settings_view()["receipt_ai"] == "ai_task.test"
     result = (await _parse(hass, client, 3, jpeg, "IMG_20261216_065501.jpg"))["result"]
     assert result["source"] == "ai" and result["liters"] == 28.05 and result["price"] == 57.75
@@ -946,13 +876,6 @@ async def test_receipt_photo_goes_to_the_ai_only_when_switched_on(hass, hass_ws_
     # Entität ohne Anhänge oder unbekannt: kein Absturz
     fake.supported_features = 1
     assert (await _parse(hass, client, 5, jpeg, "foto.jpg"))["result"].get("ai_failed") is True
-    assert (await _settings(hass, client, 6, {"receipt_ai": "light.kitchen"}))["success"] is False
-    assert (await _settings(hass, client, 7, {"receipt_ai": ""}))["success"]
-
-
-async def _settings(hass, client, msg_id, settings):
-    await client.send_json({"id": msg_id, "type": "garage/save_settings", "settings": settings})
-    return await client.receive_json()
 
 
 async def test_receipt_inbox_imports_and_sorts_files(hass, monkeypatch, tmp_path):

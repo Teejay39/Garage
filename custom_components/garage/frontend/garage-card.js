@@ -3,7 +3,7 @@
 /* Kommt aus der Adresse, unter der die Karte geladen wurde (?v=<Version>-<Hash>), damit erkennt die Karte, dass der Browser
    eine alte Version geladen hat. Der Wert im Notfall muss zu FRONTEND_VERSION in const.py passen (ein Test prüft das). */
 const CARD_VERSION = (() => {
-  try { return new URL(import.meta.url).searchParams.get("v").split("-")[0]; } catch (e) { return "0.13.0"; }
+  try { return new URL(import.meta.url).searchParams.get("v").split("-")[0]; } catch (e) { return "0.14.0"; }
 })();
 
 /* ===================== Automatisch neu laden nach einem Update =====================
@@ -250,8 +250,6 @@ const STYLE = `
   .head .icon-btn ha-icon { --mdc-icon-size: 22px; }
   .setrow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
   .hint { margin: -6px 0 10px; font-size: 0.75rem; color: var(--secondary-text-color); }
-  .pers { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 8px; font-size: 0.9rem; color: var(--primary-text-color); }
-  .pers select { flex: 0 1 55%; min-width: 0; min-height: 36px; padding: 6px 10px; border: 1px solid var(--divider-color); border-radius: 8px; background: var(--card-background-color, #fff); color: var(--primary-text-color); font: inherit; }
   .veh { padding: 14px 0; border-top: 1px solid var(--divider-color); }
   .veh:first-of-type { border-top: 0; padding-top: 0; }
   .cq { container-type: inline-size; }
@@ -540,6 +538,12 @@ class GarageBase extends HTMLElement {
 }
 
 /* ===================== Karte ===================== */
+/* Die Einstellungen liegen bei der Integration („Konfigurieren“). Die Seite dürfen nur Administratoren öffnen. */
+const openSettings = () => {
+  history.pushState(null, "", "/config/integrations/integration/garage");
+  window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+};
+
 class GarageCard extends GarageBase {
   constructor() {
     super();
@@ -547,7 +551,7 @@ class GarageCard extends GarageBase {
     this._cfg = { ...CARD_DEFAULTS };
     this._data = null;
     this._langSetting = "auto";
-    this._ui = { km: null, open: null, form: null, edit: null, settings: false, history: null, hform: null };
+    this._ui = { km: null, open: null, form: null, edit: null, history: null, hform: null };
     this._hist = null;
     this._sig = "";
     this._flash = "";
@@ -612,7 +616,7 @@ class GarageCard extends GarageBase {
   }
 
   hasUnsavedInput() { return this._busy(); }
-  _busy() { return Boolean(this._ui.km || this._ui.form || this._ui.edit || this._ui.settings || this._ui.hform || this._ui.fuel); }
+  _busy() { return Boolean(this._ui.km || this._ui.form || this._ui.edit || this._ui.hform || this._ui.fuel); }
   _setUi(patch) {
     this._ui = { ...this._ui, ...patch };
     if (!this._busy() && this._pending) this._pending = false;
@@ -628,23 +632,18 @@ class GarageCard extends GarageBase {
       h("ha-icon", { icon: "mdi:car" }),
       h("span", { text: title || this._t("title") }),
       h("span", { class: "sp" }),
-      ...(this._ui.settings || this._ro ? [] : [h("button", {
+      ...(this._ro || !this._hass?.user?.is_admin ? [] : [h("button", {
         type: "button", class: "icon-btn", title: this._t("settings"), "aria-label": this._t("settings"),
-        onclick: () => this._setUi({ settings: true, edit: null, km: null, form: null, history: null, hform: null }),
+        onclick: openSettings,
       }, h("ha-icon", { icon: "mdi:cog" }))]),
     );
 
-    if (this._ui.settings) {
-      this._body.classList.remove("multi");
-      this._body.replaceChildren(this._settingsPanel());
-      return;
-    }
     const vehicles = this._vehicles();
     const blocks = vehicles.map((v) => (this._ui.edit === v.id ? this._editor(v) : this._vehicleBlock(v)));
     if (this._ui.edit === "new") blocks.push(this._editor(null));
     if (!vehicles.length && this._ui.edit !== "new") blocks.push(h("p", { class: "empty", text: this._t("no_vehicles") }));
     if (this._cfg.show_add && !this._ro && this._ui.edit !== "new") {
-      blocks.push(h("button", { type: "button", class: "btn add", onclick: () => this._setUi({ edit: "new", km: null, form: null, settings: false }), text: this._t("add_vehicle") }));
+      blocks.push(h("button", { type: "button", class: "btn add", onclick: () => this._setUi({ edit: "new", km: null, form: null }), text: this._t("add_vehicle") }));
     }
     this._body.classList.toggle("multi", vehicles.length > 1);
     this._body.replaceChildren(...blocks);
@@ -1184,96 +1183,6 @@ class GarageCard extends GarageBase {
       .map((s) => s.entity_id);
     if (current && !ids.includes(current)) ids.push(current);
     return ids.sort();
-  }
-
-  /* ---------- Einstellungen ---------- */
-  _aiEntities(current) {
-    const ids = Object.keys(this._hass?.states || {}).filter((id) => id.startsWith("ai_task."));
-    if (current && !ids.includes(current)) ids.push(current);
-    return ids.sort();
-  }
-
-  _notifyServices(current) {
-    const hidden = new Set(["send_message", "persistent_notification"]);
-    const names = Object.keys(this._hass?.services?.notify || {}).filter((n) => !hidden.has(n));
-    const ids = names.map((n) => `notify.${n}`);
-    if (current && !ids.includes(current)) ids.push(current);
-    return ids.sort((a, b) => Number(b.startsWith("notify.mobile_app_")) - Number(a.startsWith("notify.mobile_app_")) || a.localeCompare(b));
-  }
-
-  _settingsPanel() {
-    const lang = this._lang();
-    const draft = JSON.parse(JSON.stringify(this._data.settings || {}));
-    draft.notify = draft.notify || {};
-    const num = (key, label, hint, extra = {}) => [
-      h("label", { class: "fld" }, h("span", { text: label }),
-        h("input", { type: "number", inputMode: "numeric", min: "0", value: draft[key] ?? "", oninput: (e) => { draft[key] = e.target.value; }, ...extra })),
-      hint ? h("p", { class: "hint", text: hint }) : null,
-    ];
-    const dayLabels = { month: this._t("set_month"), day: this._t("set_day") };
-    const day = (key, label) => h("div", { class: "fld" }, h("span", { text: label }), dayPicker(draft[key], (v) => { draft[key] = v; }, lang, dayLabels));
-
-    const language = h("select", { onchange: (e) => { draft.language = e.target.value; } },
-      ["auto", "de", "en"].map((l) => h("option", { value: l, text: this._t(`lang_${l}`), selected: (draft.language || "auto") === l })));
-
-    const persons = this._personStates();
-    const notifyRows = persons.length
-      ? persons.map((st) => {
-          const current = draft.notify[st.entity_id] || "";
-          return h("label", { class: "pers" }, h("span", { class: "who" }, this._avatar(st), h("span", { text: st.attributes.friendly_name || st.entity_id })),
-            h("select", { onchange: (e) => { if (e.target.value) draft.notify[st.entity_id] = e.target.value; else delete draft.notify[st.entity_id]; } },
-              h("option", { value: "", text: this._t("set_notify_none"), selected: !current }),
-              this._notifyServices(current).map((id) => h("option", { value: id, text: id, selected: id === current }))));
-        })
-      : [h("p", { class: "hint", text: this._t("set_no_persons") })];
-
-    const error = h("p", { class: "err", role: "alert", hidden: true });
-    const save = async () => {
-      try {
-        await this._call({ type: "garage/save_settings", settings: draft });
-        this._setUi({ settings: false });
-      } catch (e) {
-        error.textContent = this._t("save_failed");
-        error.hidden = false;
-      }
-    };
-
-    return h("section", { class: "veh wide" },
-      h("div", { class: "vname", text: this._t("settings") }),
-      h("div", { class: "meta" }),
-      h("label", { class: "fld" }, h("span", { text: this._t("set_language") }), language),
-      h("label", { class: "fld" }, h("span", { text: this._t("set_design") }),
-        h("select", { onchange: (e) => { draft.card_design = e.target.value; } },
-          ["classic", "modern"].map((d) => h("option", { value: d, text: this._t(`design_${d}`), selected: (draft.card_design || "classic") === d })))),
-      h("p", { class: "hint", text: this._t("set_design_hint") }),
-      h("label", { class: "chk" },
-        h("input", { type: "checkbox", checked: draft.sort_by_due !== false, onchange: (e) => { draft.sort_by_due = e.target.checked; } }),
-        this._t("set_sort")),
-      h("p", { class: "hint", text: this._t("set_sort_hint") }),
-      h("label", { class: "chk" },
-        h("input", { type: "checkbox", checked: draft.show_fuel !== false, onchange: (e) => { draft.show_fuel = e.target.checked; } }),
-        this._t("set_fuel")),
-      h("p", { class: "hint", text: this._t("set_fuel_hint") }),
-      h("label", { class: "fld" }, h("span", { text: this._t("set_receipt_ai") }),
-        h("select", { onchange: (e) => { draft.receipt_ai = e.target.value; } },
-          h("option", { value: "", text: this._t("set_receipt_ai_off"), selected: !draft.receipt_ai },
-          ),
-          this._aiEntities(draft.receipt_ai).map((id) => h("option", { value: id, text: this._hass.states[id]?.attributes?.friendly_name ? `${this._hass.states[id].attributes.friendly_name} (${id})` : id, selected: id === draft.receipt_ai })))),
-      h("p", { class: "hint", text: this._t("set_receipt_ai_hint") }),
-      h("details", { open: true }, h("summary", { text: this._t("sec_reminders" ) }),
-        h("label", { class: "fld" }, h("span", { text: this._t("set_time") }),
-          h("input", { type: "time", value: draft.reminder_time || "09:00", onchange: (e) => { if (e.target.value) draft.reminder_time = e.target.value; } })),
-        h("div", { class: "two" }, num("lead_days", this._t("set_lead_days"), ""), num("lead_km", this._t("set_lead_km"), "", { step: "100" })),
-        num("overdue_repeat_days", this._t("set_overdue"), this._t("set_overdue_hint"))),
-      h("details", { open: true }, h("summary", { text: this._t("sec_season") }),
-        h("div", { class: "two" }, day("winter_from", this._t("set_winter")), day("summer_from", this._t("set_summer"))),
-        num("tire_max_age_years", this._t("set_tire_age"), this._t("set_tire_age_hint"), { max: "15" })),
-      h("details", { open: true }, h("summary", { text: this._t("sec_notify") }),
-        h("p", { class: "hint", text: this._t("set_notify_hint") }), notifyRows),
-      error,
-      h("div", { class: "actions", style: "display:flex;flex-wrap:wrap;gap:8px;margin-top:8px" },
-        h("button", { type: "button", class: "btn primary", text: this._t("save"), onclick: save }),
-        h("button", { type: "button", class: "btn", text: this._t("cancel"), onclick: () => this._setUi({ settings: false }) })));
   }
 
   _editor(v) {

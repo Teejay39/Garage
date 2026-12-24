@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.0
+
+- **Changed: new settings menu, the same in all my integrations.** Task Board, Garage, Valve Watch and Lebensretter now share one structure. If you know one, you know them all. You find it under **Settings → Devices & services → Garage → Configure**.
+- **Changed:** The menu always starts with **General** and **Notifications**. After that come the categories only Garage has: **Tires**, **Fuel log and receipts**. Each category is saved on its own.
+- **Changed:** Setting up the integration follows the same pattern everywhere: it only asks for what is needed, everything else can be changed later. All your existing settings are kept.
+- **Changed:** The settings have moved out of the card. The cog in the Garage card now takes you to the integration, where you press **Configure**. Only administrators see the cog and can change the settings. Your vehicles stay in the card as before.
+- **New:** Language and card design can be chosen right when you add Garage. Both are preset, so you can simply continue.
+
 ## 0.13.0
 
 - **New:** With the fuel log on, the top of the history shows the costs of **Fuel**, **Maintenance** and **All** side by side (this year, last 12 months, total). The fuel costs are the prices of the fill-ups; the single fill-ups stay in the fuel log. With the fuel log off, the history looks as before.

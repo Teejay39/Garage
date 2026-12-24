@@ -23,7 +23,7 @@ How a receipt is read, in this order:
 2. **Text recognition on your server (optional).** If the Python package `rapidocr-onnxruntime` is installed in the Home Assistant
    environment (about 90 MB), pictures are read locally. Garage does not install it, because it does not exist for every platform
    (not for Home Assistant OS, for example).
-3. **Your AI integration (optional, off by default).** In the cog menu, under **Read receipts with AI**, pick an *AI Task* entity of Home
+3. **Your AI integration (optional, off by default).** Under **Settings → Devices & services → Garage → Configure → Fuel log and receipts**, in **Read receipts with AI**, pick an *AI Task* entity of Home
    Assistant (for example from Google Gemini, OpenAI, Anthropic or a local Ollama). Receipts that are only a picture are then
    read by it. **The picture of the receipt goes to the provider of that integration**, and AI can misread, so check the values.
    Needs an entity that supports attachments.

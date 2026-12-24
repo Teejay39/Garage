@@ -3,11 +3,114 @@
     "step": {
       "user": {
         "title": "Garage",
-        "description": "Sets up Garage. Afterwards, add the “Garage” card to a dashboard. You create your vehicles and change all settings there (reminder time, tire dates, phones), the settings with the cog at the top of the card."
+        "description": "Language and look. You can change everything later under “Configure”.",
+        "data": {
+          "language": "Language of the card and notifications",
+          "card_design": "Card design"
+        }
       }
     },
     "abort": {
       "single_instance_allowed": "Garage is already set up."
+    },
+    "create_entry": {
+      "default": "Garage is set up. Now add the “Garage” card to your dashboard. You find everything else under “Configure”."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Garage",
+        "menu_options": {
+          "general": "General",
+          "notifications": "Notifications",
+          "tires": "Tires",
+          "fuel": "Fuel log and receipts"
+        }
+      },
+      "general": {
+        "title": "General",
+        "data": {
+          "language": "Language of the card and notifications",
+          "card_design": "Card design",
+          "sort_by_due": "Show what is due next first"
+        },
+        "data_description": {
+          "card_design": "Classic is the list you know. Modern shows every item as a card with an icon and a colored edge. The Garage card and the view card use this unless you pick another one in the card editor.",
+          "sort_by_due": "Off: fixed order (inspection, service, insurance, custom items). The tires always stay separate at the bottom. With the Modern design, on means the groups \"Due soon\" and \"All good\"."
+        }
+      },
+      "notifications": {
+        "title": "Notifications",
+        "description": "When to remind and on which phone. Pick each person's notification service (e.g. notify.mobile_app_pixel_8), you can also type your own service. Empty = no notification. Which people a vehicle notifies is set on the vehicle in the card.",
+        "data": {
+          "reminder_time": "Time of the reminders",
+          "lead_days": "Warn … days before",
+          "lead_km": "Warn … km before",
+          "overdue_repeat_days": "When overdue: remind every … days"
+        },
+        "data_description": {
+          "overdue_repeat_days": "0 = remind only once"
+        }
+      },
+      "tires": {
+        "title": "Tires",
+        "data": {
+          "winter_from_month": "Winter tires from: month",
+          "winter_from_day": "Winter tires from: day",
+          "summer_from_month": "Summer tires from: month",
+          "summer_from_day": "Summer tires from: day",
+          "tire_max_age_years": "Maximum age of the tires in years"
+        },
+        "data_description": {
+          "tire_max_age_years": "Manufacturers advise having tires checked from about 6 years and replacing them after 10 years at the latest."
+        }
+      },
+      "fuel": {
+        "title": "Fuel log and receipts",
+        "data": {
+          "show_fuel": "Show fuel log",
+          "receipt_ai_entity": "Read receipts with AI (empty = off)"
+        },
+        "data_description": {
+          "show_fuel": "Off: the fuel log is hidden on the card and in the vehicle editor. Your entries are kept.",
+          "receipt_ai_entity": "For receipts that are only a picture (a photo or a picture PDF). Pick an AI Task entity from Home Assistant. The picture of the receipt then goes to the provider of that integration. Empty = nothing is passed on."
+        }
+      }
+    },
+    "error": {
+      "invalid_day": "This month does not have that day."
+    }
+  },
+  "selector": {
+    "language": {
+      "options": {
+        "auto": "Automatic (same as Home Assistant)",
+        "de": "Deutsch",
+        "en": "English"
+      }
+    },
+    "card_design": {
+      "options": {
+        "classic": "Classic",
+        "modern": "Modern"
+      }
+    },
+    "month": {
+      "options": {
+        "01": "January",
+        "02": "February",
+        "03": "March",
+        "04": "April",
+        "05": "May",
+        "06": "June",
+        "07": "July",
+        "08": "August",
+        "09": "September",
+        "10": "October",
+        "11": "November",
+        "12": "December"
+      }
     }
   },
   "entity": {

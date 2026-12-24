@@ -3,11 +3,114 @@
     "step": {
       "user": {
         "title": "Garage",
-        "description": "Richtet Garage ein. Danach fügst du die Karte „Garage“ zu einem Dashboard hinzu. Fahrzeuge und alle Einstellungen (Erinnerungszeit, Reifentermine, Handys) legst du dort an, die Einstellungen im Zahnrad oben in der Karte."
+        "description": "Sprache und Aussehen. Du kannst alles später unter „Konfigurieren“ ändern.",
+        "data": {
+          "language": "Sprache der Karte und der Benachrichtigungen",
+          "card_design": "Design der Karte"
+        }
       }
     },
     "abort": {
       "single_instance_allowed": "Garage ist bereits eingerichtet."
+    },
+    "create_entry": {
+      "default": "Garage ist eingerichtet. Füge jetzt die Karte „Garage“ zu deinem Dashboard hinzu. Alles Weitere findest du unter „Konfigurieren“."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Garage",
+        "menu_options": {
+          "general": "Allgemein",
+          "notifications": "Benachrichtigungen",
+          "tires": "Reifen",
+          "fuel": "Tankbuch und Belege"
+        }
+      },
+      "general": {
+        "title": "Allgemein",
+        "data": {
+          "language": "Sprache der Karte und der Benachrichtigungen",
+          "card_design": "Design der Karte",
+          "sort_by_due": "Nächste Fälligkeit zuerst anzeigen"
+        },
+        "data_description": {
+          "card_design": "Klassisch ist die bisherige Liste. Modern zeigt jeden Punkt als Karte mit Symbol und farbigem Rand. Die Garage-Karte und die Ansichtskarte übernehmen das, sofern du im Karteneditor nichts anderes wählst.",
+          "sort_by_due": "Aus: feste Reihenfolge (TÜV, Service, Versicherung, eigene Einträge). Die Reifen stehen immer separat unten. Beim Design „Modern“ bedeutet an: Gruppen „Bald fällig“ und „Alles gut“."
+        }
+      },
+      "notifications": {
+        "title": "Benachrichtigungen",
+        "description": "Wann erinnert wird und auf welchem Handy. Wähle pro Person den Benachrichtigungsdienst (z. B. notify.mobile_app_pixel_8), eigene Dienste kannst du auch eintippen. Leer = keine Benachrichtigung. Welche Personen ein Fahrzeug benachrichtigt, stellst du beim Fahrzeug in der Karte ein.",
+        "data": {
+          "reminder_time": "Uhrzeit der Erinnerungen",
+          "lead_days": "Warnen … Tage vorher",
+          "lead_km": "Warnen … km vorher",
+          "overdue_repeat_days": "Wenn überfällig: erinnern alle … Tage"
+        },
+        "data_description": {
+          "overdue_repeat_days": "0 = nur einmal erinnern"
+        }
+      },
+      "tires": {
+        "title": "Reifen",
+        "data": {
+          "winter_from_month": "Winterreifen ab: Monat",
+          "winter_from_day": "Winterreifen ab: Tag",
+          "summer_from_month": "Sommerreifen ab: Monat",
+          "summer_from_day": "Sommerreifen ab: Tag",
+          "tire_max_age_years": "Höchstalter der Reifen in Jahren"
+        },
+        "data_description": {
+          "tire_max_age_years": "Hersteller raten, Reifen ab etwa 6 Jahren prüfen zu lassen und nach spätestens 10 Jahren zu tauschen."
+        }
+      },
+      "fuel": {
+        "title": "Tankbuch und Belege",
+        "data": {
+          "show_fuel": "Tankbuch anzeigen",
+          "receipt_ai_entity": "Belege mit KI lesen (leer = aus)"
+        },
+        "data_description": {
+          "show_fuel": "Aus: Das Tankbuch ist auf der Karte und im Fahrzeug-Editor ausgeblendet. Die Einträge bleiben erhalten.",
+          "receipt_ai_entity": "Für Belege, die nur ein Bild sind (Foto oder Bild-PDF). Wähle eine AI-Task-Entität aus Home Assistant. Das Bild des Belegs geht dann an den Anbieter dieser Integration. Leer = es wird nichts weitergegeben."
+        }
+      }
+    },
+    "error": {
+      "invalid_day": "Diesen Tag gibt es in dem Monat nicht."
+    }
+  },
+  "selector": {
+    "language": {
+      "options": {
+        "auto": "Automatisch (wie Home Assistant)",
+        "de": "Deutsch",
+        "en": "English"
+      }
+    },
+    "card_design": {
+      "options": {
+        "classic": "Klassisch",
+        "modern": "Modern"
+      }
+    },
+    "month": {
+      "options": {
+        "01": "Januar",
+        "02": "Februar",
+        "03": "März",
+        "04": "April",
+        "05": "Mai",
+        "06": "Juni",
+        "07": "Juli",
+        "08": "August",
+        "09": "September",
+        "10": "Oktober",
+        "11": "November",
+        "12": "Dezember"
+      }
     }
   },
   "entity": {

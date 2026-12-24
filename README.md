@@ -40,7 +40,7 @@ More in [Using Garage](https://github.com/Teejay39/Garage/blob/main/docs/usage.m
 
 ## Setup
 
-1. **Settings → Devices & services → Add integration → Garage**
+1. **Settings → Devices & services → Add integration → Garage** and choose language and card design
 2. Edit your dashboard → **Add card → Garage**
 3. In the card press **Add vehicle** and fill in what is relevant. Everything is optional, an item that is switched off or has no date is simply not shown.
 
@@ -48,7 +48,7 @@ The card loads itself, no dashboard resource needs to be added. After an update,
 
 ## Design
 
-Click an image to see it large. Choose the design in the settings (cog), or for a single card with `design:` in the card editor, for example to keep the view card on a wall display classic. On a wide card, two vehicles stand side by side in both designs.
+Click an image to see it large. Choose the design in the [settings](#settings), or for a single card with `design:` in the card editor, for example to keep the view card on a wall display classic. On a wide card, two vehicles stand side by side in both designs.
 
 ### Classic
 
@@ -77,24 +77,44 @@ The read-only view card and the mini display are described in [Cards](https://gi
 
 ## Settings
 
-Press the **cog** at the top of the card. Everything is set there and applies at once:
+**Settings → Devices & services → Garage → Configure** opens a menu with four categories. The **cog** at the top of the card takes you there (only administrators see it). Everything applies at once:
 
-<p align="center"><img src="docs/images/card-settings.png" alt="The settings in the card" width="400"></p>
+<p align="center"><img src="docs/images/settings-menu.png" alt="The settings menu with its categories" width="400"></p>
+
+### General
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Language | Automatic | Card and notifications: automatic (same as Home Assistant), Deutsch or English |
 | Card design | Classic | **Classic** is the list you know. **Modern** shows every item as a card, see [Design](#design). Applies to the Garage card and the view card |
 | Show what is due next first | On | Within each vehicle the most urgent item is at the top. Off: fixed order (inspection, service, insurance, custom items). The tires always have their own section at the bottom. With the *Modern* design, on means the groups "Due soon" and "All good" |
+
+### Notifications
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
 | Time of the reminders | 09:00 | Time of day the reminders are sent |
 | Warn … days before | 30 | Lead time for items with a date |
 | Warn … km before | 1000 | Lead distance for items with kilometres |
 | When overdue: remind every … days | 7 | `0` = only once |
-| Tires: maximum age in years | 6 | Age at which a tire set is reported as too old. Can be set per set |
+| Phone of each person | none | Pick the person's phone from the list, or type your own service. Empty = no notification |
+
+### Tires
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
 | Winter tires from | 15 October | Day the winter tires are due (month and day) |
 | Summer tires from | 15 April | Day the summer tires are due (month and day) |
-| Phone notifications | none | Per person: pick the phone's notification service from the list |
+| Maximum age of the tires in years | 6 | Age at which a tire set is reported as too old. Can be set per set |
 
+### Fuel log and receipts
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Show fuel log | On | Off hides the fuel log on the card and in the vehicle form. Your entries are kept |
+| Read receipts with AI | off | An *AI Task* entity for receipts that are only a picture, see [Fuel log and receipts](https://github.com/Teejay39/Garage/blob/main/docs/fuel.md) |
+
+Your vehicles stay in the card: you add, edit and tick them off there.
 You choose the people to notify for each vehicle in the vehicle form. Notifications go to the phones you set here.
 
 ## More

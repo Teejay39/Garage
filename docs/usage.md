@@ -8,7 +8,7 @@
 - **Service:** due by date, by odometer or both (for example every 12 months or 15,000 km, whichever comes first)
 - **Custom items** such as an oil change, brake fluid or a vignette, with their own date and/or kilometres
 - **Tires:** only what you asked for, the change between winter and summer tires. The card knows the season from the date
-  (winter tires from 15 Oct, summer tires from 15 Apr, both configurable in the cog menu) and warns when the wrong set is mounted.
+  (winter tires from 15 Oct, summer tires from 15 Apr, both configurable under **Configure → Tires**) and warns when the wrong set is mounted.
   In the vehicle form you choose what you drive in summer: **summer or all-season tires** (they alternate with the winter tires, so the change
   reminders keep working). If you run all-season tires **all year**, tick that box: there is no change and no reminder then
 - **Tire inventory:** list your tire sets per vehicle with the **month they were made** (the DOT number fills it in). The card shows how old each set is, marks the mounted one and warns 90 days before the maximum age (6 years by default, adjustable) is reached
