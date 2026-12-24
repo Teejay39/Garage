@@ -21,14 +21,14 @@ def _enable(enable_custom_integrations):
     yield
 
 
-async def preload_frontend(hass):
-    """Frontend und seine Abhängigkeiten laden, bevor der HTTP-Server läuft.
+async def preload_component(hass):
+    """Garage mit allen Abhängigkeiten laden, bevor der HTTP-Server läuft.
 
     Meldet sich ein Test per hass_ws_client an, bevor die Integration eingerichtet wird, kann der HTTP-Server
-    schon gestartet sein, wenn die Frontend-Komponenten ihre Routen anlegen ("Cannot register a resource
-    into frozen router"). Je nach Tempo des Rechners klappt das oder nicht.
+    schon gestartet sein, wenn die Abhängigkeiten (frontend, person mit image_upload) ihre Routen anlegen
+    ("Cannot register a resource into frozen router"). Je nach Tempo des Rechners klappt das oder nicht.
     """
-    assert await async_setup_component(hass, "frontend", {})
+    assert await async_setup_component(hass, DOMAIN, {})
 
 
 async def setup_entry(hass, options=None):
@@ -356,7 +356,7 @@ async def test_card_file_is_served_and_registered(hass, hass_client_no_auth):
 async def test_websocket_version(hass, hass_ws_client):
     from custom_components.garage.const import FRONTEND_VERSION
 
-    await preload_frontend(hass)
+    await preload_component(hass)
     client = await hass_ws_client(hass)
     await setup_entry(hass)
     await client.send_json({"id": 1, "type": "garage/version"})
@@ -376,7 +376,7 @@ def test_card_fallback_version_matches_integration():
 
 
 async def test_tuv_is_tied_to_the_month(hass, hass_ws_client, freezer):
-    await preload_frontend(hass)
+    await preload_component(hass)
     client = await hass_ws_client(hass)  # vor dem Zeitsprung anmelden
     freezer.move_to(FROZEN)
     await setup_entry(hass)
@@ -446,7 +446,7 @@ async def test_insurance_year_asks_for_start_km(hass, freezer):
 
 
 async def test_insurance_start_manual_edit_clears_pending_and_websocket(hass, hass_ws_client, freezer):
-    await preload_frontend(hass)
+    await preload_component(hass)
     client = await hass_ws_client(hass)  # vor dem Zeitsprung anmelden
     freezer.move_to(FROZEN)
     await setup_entry(hass)
@@ -545,7 +545,7 @@ async def test_tire_inventory_items_and_reminders(hass, freezer):
 
 
 async def test_tire_inventory_complete_new_tires(hass, hass_ws_client, freezer):
-    await preload_frontend(hass)
+    await preload_component(hass)
     client = await hass_ws_client(hass)
     freezer.move_to(FROZEN)
     await setup_entry(hass)
