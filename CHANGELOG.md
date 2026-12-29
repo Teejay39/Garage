@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.2
+
+- **Changed:** Open pages no longer reload by themselves after an update. Every card, including the view card and the mini display, shows **New version available** with a **Reload** button; one tap updates all cards. The button shows up from the next update on: pages still running 0.14.1 reload by themselves one last time.
+- **Fixed:** A single item with broken data could stop the reminders for all other items. Now only that one notification is skipped and written to the log.
+- **Fixed:** If the date to switch insurer had passed, the reminder said "in -3 days". It now says how many days ago the deadline was.
+- **Changed:** The messages about automatically imported receipts now come in German or English, as chosen in the settings. Before, they were always in English.
+- **Changed:** The installation guide uses the Marketplace, the new name of HACS since Home Assistant 2026.11, with a button that opens Garage directly.
+
 ## 0.14.1
 
 - **New: back to the menu.** After **OK** in a category you return to the settings menu and can open the next one, without opening the dialog again. Every category is saved right away. **Done** closes the dialog.

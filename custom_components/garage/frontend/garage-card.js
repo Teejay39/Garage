@@ -1,54 +1,33 @@
 /* Garage – Dashboard-Karte für Home Assistant (ohne externe Abhängigkeiten) */
 
-/* Kommt aus der Adresse, unter der die Karte geladen wurde (?v=<Version>-<Hash>), damit erkennt die Karte, dass der Browser
-   eine alte Version geladen hat. Der Wert im Notfall muss zu FRONTEND_VERSION in const.py passen (ein Test prüft das). */
-const CARD_VERSION = (() => {
-  try { return new URL(import.meta.url).searchParams.get("v").split("-")[0]; } catch (e) { return "0.14.1"; }
-})();
+/* Die Version kommt aus der Adresse, unter der die Karte geladen wurde (?v=<Version>-<Hash>). Damit erkennt sie, dass der
+   Browser eine alte Version geladen hat. Der Notfallwert gilt nur, wenn die Adresse keine Version trägt; er muss zu
+   FRONTEND_VERSION in const.py passen (ein Test prüft das). */
+const FALLBACK_VERSION = "0.14.2";
+const CARD_VERSION = new URL(import.meta.url).searchParams.get("v")?.match(/^\d+\.\d+\.\d+/)?.[0] || FALLBACK_VERSION;
 
-/* ===================== Automatisch neu laden nach einem Update =====================
+/* ===================== Hinweis nach einem Update =====================
    Eine offene Seite (z. B. Wandtablet) behält sonst die alte Karte. Nach jeder (Wieder-)Verbindung wird die Version
-   der Integration abgefragt; ist sie neuer, lädt die Seite einmal neu, sobald es niemanden stört. */
-const RELOAD_KEY = "garage-reloaded-for";
+   der Integration abgefragt; ist sie neuer, zeigt jede Karte „Neu laden“. Neu geladen wird nur auf Tippen. */
 const liveCards = new Set(); // Karten, die gerade auf der Seite sind
+let updateReady = false;
 let watchedConnection = null;
 let versionTimer = null;
-let reloadTimer = null;
-let lastInput = 0;
-for (const ev of ["pointerdown", "keydown"]) window.addEventListener(ev, () => { lastInput = Date.now(); }, { capture: true, passive: true });
 
 const isNewer = (a, b) => {
   const [x, y] = [a, b].map((v) => String(v || "").split(".").map((n) => parseInt(n, 10) || 0));
   for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
   return false;
 };
-/* Schon einmal für diese Version neu geladen? Ohne Speicher lieber nie automatisch, sonst droht eine Endlosschleife */
-const reloadTried = (version) => {
-  try { return sessionStorage.getItem(RELOAD_KEY) === version; } catch (e) { return true; }
-};
-/* Nicht mitten in einer Eingabe, einem offenen Dialog oder beim Bearbeiten des Dashboards */
-const reloadDisturbs = () => {
-  if (![...liveCards].some((c) => c.isConnected)) return true; // andere Seite, z. B. Einstellungen
-  if (Date.now() - lastInput < 10000) return true;
-  if (new URLSearchParams(location.search).has("edit") || history.state?.dialog) return true;
-  let el = document.activeElement;
-  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
-  if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)) && el.type !== "checkbox") return true;
-  return [...liveCards].some((c) => c.hasUnsavedInput?.());
-};
-const reloadWhenIdle = (version) => {
-  clearTimeout(reloadTimer);
-  if (reloadTried(version)) return;
-  if (reloadDisturbs()) { reloadTimer = setTimeout(() => reloadWhenIdle(version), 3000); return; }
-  try { sessionStorage.setItem(RELOAD_KEY, version); } catch (e) { return; }
-  location.reload();
-};
 /* Startet Home Assistant noch, kennt es den Befehl noch nicht: dann etwas später noch einmal fragen */
 const checkVersion = async (connection, tries = 60) => {
   clearTimeout(versionTimer);
   try {
     const { version } = await connection.sendMessagePromise({ type: "garage/version" });
-    if (isNewer(version, CARD_VERSION)) reloadWhenIdle(version);
+    if (isNewer(version, CARD_VERSION)) {
+      updateReady = true;
+      liveCards.forEach((card) => card.showUpdate());
+    }
   } catch (e) {
     if (tries > 0) versionTimer = setTimeout(() => checkVersion(connection, tries - 1), 5000);
   }
@@ -58,6 +37,20 @@ const watchVersion = (connection) => {
   watchedConnection = connection;
   connection.addEventListener("ready", () => checkVersion(connection));
   checkVersion(connection);
+};
+
+/* Die Leiste steht oben in jeder Karte und bleibt verborgen, bis es eine neue Version gibt */
+const updateBar = () => {
+  const text = h("span");
+  const button = h("button", { type: "button", onclick: () => location.reload() });
+  const bar = h("div", { class: "upd", role: "status", hidden: true }, text, button);
+  bar.label = (t) => {
+    if (!updateReady || !TR.en) return;
+    text.textContent = t("update_available");
+    button.textContent = t("update_reload");
+    bar.hidden = false;
+  };
+  return bar;
 };
 
 /* ===================== Abo auf die Daten =====================
@@ -243,6 +236,10 @@ const STYLE = `
   :host { display: block; }
   [hidden] { display: none !important; }
   ha-card { padding: 16px; box-sizing: border-box; }
+  .upd { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 8px 10px; margin-bottom: 10px;
+    border-radius: 8px; font-size: 0.875rem; color: var(--primary-text-color); background: color-mix(in srgb, var(--primary-color) 18%, transparent); }
+  .upd button { font: inherit; font-weight: 500; border: none; border-radius: 16px; min-height: 32px; padding: 4px 14px; cursor: pointer;
+    background: var(--primary-color); color: var(--text-primary-color, #fff); }
   .head { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 1.1rem; font-weight: 500; color: var(--primary-text-color); }
   .head ha-icon { --mdc-icon-size: 22px; color: var(--secondary-text-color); }
   .head .sp { flex: 1; }
@@ -418,6 +415,7 @@ class GarageBase extends HTMLElement {
     this._loadingFor = lang;
     loadLanguage(lang).then(() => {
       if (this._loadingFor !== lang) return;
+      this.showUpdate();
       this._textsReady();
     });
   }
@@ -427,9 +425,11 @@ class GarageBase extends HTMLElement {
     if (this._unsub || !this._hass || !this.isConnected) return;
     this._unsub = subscribeGarage(this._hass.connection, (data) => this._onData(data));
   }
-  connectedCallback() { liveCards.add(this); this._ensureSubscribed(); }
+  connectedCallback() { liveCards.add(this); this._ensureSubscribed(); this.showUpdate(); }
   disconnectedCallback() { liveCards.delete(this); if (this._unsub) { this._unsub(); this._unsub = null; } }
-  /* Angefangene Eingabe: dann nicht automatisch neu laden (die Karte überschreibt es, die Mini-Anzeige hat keine) */
+  /* Hinweis „Neue Version verfügbar“, auch solange noch keine Daten da sind */
+  showUpdate() { this._update?.label((key) => this._t(key)); }
+  /* Angefangene Eingabe. Garage lädt nie selbst neu, aber andere Karten (Lebensretter) fragen das ab, bevor sie es tun */
   hasUnsavedInput() { return false; }
 
   _vehicles() {
@@ -598,9 +598,11 @@ class GarageCard extends GarageBase {
     this._title = h("div", { class: "head" });
     this._body = h("div", { class: "body" });
     // Container für die Breitenabfrage: ab genug Breite stehen zwei Fahrzeuge nebeneinander
-    this._card = h("ha-card", {}, this._title, h("div", { class: "cq" }, this._body));
+    this._update = updateBar();
+    this._card = h("ha-card", {}, this._update, this._title, h("div", { class: "cq" }, this._body));
     this.shadowRoot.replaceChildren(h("style", { text: STYLE }), this._card);
     this._sig = "";
+    this.showUpdate();
     this._render();
   }
 
@@ -610,6 +612,7 @@ class GarageCard extends GarageBase {
     this._ensureTexts();
     const sig = JSON.stringify(data) + this._lang();
     if (sig === this._sig) return;
+    this.showUpdate(); // die Sprache kann sich geändert haben
     this._histStale = true;  // Kosten oder Einträge könnten sich geändert haben
     if (this._busy()) { this._pending = true; return; }
     this._render();
@@ -1377,8 +1380,11 @@ class GarageBadge extends GarageBase {
 
   setConfig(config) {
     this._cfg = { ...BADGE_DEFAULTS, ...config };
-    this._card = h("ha-card", {});
+    this._update = updateBar();
+    this._body = h("div");
+    this._card = h("ha-card", {}, this._update, this._body);
     this.shadowRoot.replaceChildren(h("style", { text: STYLE }), this._card);
+    this.showUpdate();
     this._render();
   }
   getCardSize() { return 1; }
@@ -1390,7 +1396,7 @@ class GarageBadge extends GarageBase {
     this._ensureTexts();
     watchVersion(hass.connection);
   }
-  _onData(data) { this._data = data; this._langSetting = data.language || "auto"; this._ensureTexts(); this._render(); }
+  _onData(data) { this._data = data; this._langSetting = data.language || "auto"; this._ensureTexts(); this.showUpdate(); this._render(); }
 
   _tapAction() { return this._cfg.tap_action && this._cfg.tap_action.action ? this._cfg.tap_action : { action: "none" }; }
   _fireTap() {
@@ -1432,7 +1438,7 @@ class GarageBadge extends GarageBase {
     const el = tap
       ? h("button", { type: "button", class: cls, "aria-label": `${headline}. ${detail}`, onclick: () => this._fireTap() }, inner)
       : h("div", { class: cls, role: "group", "aria-label": `${headline}. ${detail}` }, inner);
-    this._card.replaceChildren(el);
+    this._body.replaceChildren(el);
     this._card.lang = usableLang(this._lang());
   }
 }
@@ -1529,6 +1535,7 @@ class GarageBadgeEditor extends GarageEditorBase {
 }
 
 const register = () => {
+  if (customElements.get("garage-card")) return; // zusätzlich von Hand eingebunden
   customElements.define("garage-card", GarageCard);
   customElements.define("garage-card-editor", GarageCardEditor);
   customElements.define("garage-view-card", GarageViewCard);
@@ -1536,13 +1543,15 @@ const register = () => {
   customElements.define("garage-badge", GarageBadge);
   customElements.define("garage-badge-editor", GarageBadgeEditor);
   window.customCards = window.customCards || [];
+  const _deUi = String((typeof navigator !== "undefined" && navigator.language) || "").toLowerCase().startsWith("de");
   window.customCards.push({
     type: "garage-card",
     name: "Garage",
-    description: "Vehicles with inspection, service, tire change, insurance mileage and reminders",
+    description: _deUi
+      ? "Fahrzeuge mit TÜV, Service, Reifenwechsel, Jahreslaufleistung und Erinnerungen"
+      : "Vehicles with inspection, service, tire change, insurance mileage and reminders",
     preview: false,
   });
-  const _deUi = String((typeof navigator !== "undefined" && navigator.language) || "").toLowerCase().startsWith("de");
   window.customCards.push({
     type: "garage-view-card",
     name: _deUi ? "Garage Ansicht" : "Garage view",

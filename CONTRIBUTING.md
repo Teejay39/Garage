@@ -28,5 +28,11 @@ Please open an issue. The Home Assistant version, the Garage version and the log
 - The integration is plain Python in `custom_components/garage/`, the card is one dependency-free JavaScript file.
 - The date and kilometre logic is in `logic.py` and does not import Home Assistant, so it is easy to test.
 - Keep the changes small and focused, and mention them in `CHANGELOG.md`.
+- **Every release raises the version in all of these places together**, otherwise open dashboards do not notice the update:
+  - `version` in `custom_components/garage/manifest.json`
+  - `FRONTEND_VERSION` in `custom_components/garage/const.py`
+  - `FALLBACK_VERSION` in `custom_components/garage/frontend/garage-card.js`
+
+  Add a section for the new version at the top of `CHANGELOG.md`. A test fails if the three versions differ.
 - Run the tests: `pip install -r requirements_test.txt`, then `pytest`. The workflow runs them on every push and pull request.
 - The GitHub workflow `Validate` (hassfest, HACS and tests) must pass.

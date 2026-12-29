@@ -61,7 +61,7 @@ What happens next:
 - **Done files** move to `erledigt/`, **unreadable ones** to `fehler/` (inside the vehicle's folder). A receipt that is already in the fuel log (same date, liters and price) is not added twice.
 - **The odometer is not on the receipt.** The stop gets the vehicle's current odometer reading and the note "odometer estimated", so you can correct it in the fuel log.
 - **Nothing is added** if liters or price are missing (the date falls back to the file name, then to the file's date). Garage tells you in a Home Assistant notification. Pictures need the text recognition or the AI setting, see [Fuel receipts](#fuel-receipts).
-- Every file creates a notification and fires the event `garage_receipt_imported` (`vehicle`, `file`, `result` = `imported`, `duplicate` or `failed`).
+- Every file creates a notification in the language chosen in the settings and fires the event `garage_receipt_imported` (`vehicle`, `file`, `result` = `imported`, `duplicate` or `failed`).
 
 ### Way 2: the service
 

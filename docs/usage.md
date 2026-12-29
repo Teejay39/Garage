@@ -62,3 +62,12 @@ If an item has no interval, the date or kilometre field you did not fill in stay
 Garage works out your average kilometres per day from the odometer history. That needs about **30 days** of readings
 (use a helper that follows the odometer, or enter the reading now and then). Until then, enter **Estimated kilometres per year**
 for the vehicle and the forecast uses that.
+
+## Troubleshooting
+
+**The card looks old after an update.** Restart Home Assistant after installing the update. Open dashboards then show **New version available**
+on every card; tap **Reload**. If a card still looks old, reload the page with `Ctrl+Shift+R`
+(in the mobile app: *Settings → Companion app → Debugging → Reset frontend cache*).
+
+**No notification arrives.** Check that the vehicle has people selected (**Edit** in the card) and that each of them has a phone under
+**Settings → Devices & services → Garage → Configure → Notifications**.
