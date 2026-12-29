@@ -259,6 +259,27 @@ async def test_reminders_soon_then_overdue(hass, freezer):
     assert mgr.vehicles[vid]["notified"] == {}  # nächster Zyklus darf wieder erinnern
 
 
+async def test_broken_item_does_not_stop_the_other_reminders(hass, monkeypatch, caplog):
+    from custom_components.garage import manager
+
+    notify = async_mock_service(hass, "notify", "mobile_app_alex")
+    build = manager.build_notification
+
+    def broken_tuv(lang, vehicle, item, kind):
+        if item["kind"] == "tuv":
+            raise KeyError("kaputt")
+        return build(lang, vehicle, item, kind)
+
+    monkeypatch.setattr(manager, "build_notification", broken_tuv)
+    await setup_entry(hass)
+    await add_vehicle(hass, odometer=1, tuv={"due_date": mend(0)}, custom=[{"name": "Vignette", "due_date": iso(5)}])
+    await hass.data[DOMAIN].async_maintenance()
+    assert ["Vignette" in call.data["title"] for call in notify] == [True]  # TÜV fehlt, der Rest kommt an
+    assert "konnte nicht erstellt werden" in caplog.text
+    # Der eine Fehler steht im Protokoll und gehört hier dazu
+    caplog.clear()
+
+
 async def test_reminder_waits_for_reminder_time(hass, freezer):
     def local(hour):
         return dt_util.as_utc(datetime(2026, 12, 17, hour, 0, tzinfo=dt_util.DEFAULT_TIME_ZONE))
@@ -365,14 +386,17 @@ async def test_websocket_version(hass, hass_ws_client):
 
 
 def test_card_fallback_version_matches_integration():
-    """Sonst zeigt die Karte dauernd "Bitte neu laden", wenn die Adresse einmal keine Version trägt."""
+    """Bei jedem Release alle drei Stellen gemeinsam erhöhen, sonst erscheint der Hinweis „Neu laden“ nicht (oder unnötig)."""
+    import json
     import re
     from pathlib import Path
 
     from custom_components.garage.const import FRONTEND_VERSION
 
-    js = (Path(__file__).parent.parent / "custom_components" / "garage" / "frontend" / "garage-card.js").read_text()
-    assert re.search(r'catch \(e\) \{ return "([\d.]+)"; \}', js).group(1) == FRONTEND_VERSION
+    component = Path(__file__).parent.parent / "custom_components" / "garage"
+    js = (component / "frontend" / "garage-card.js").read_text(encoding="utf-8")
+    assert re.search(r'const FALLBACK_VERSION = "([^"]+)"', js)[1] == FRONTEND_VERSION
+    assert json.loads((component / "manifest.json").read_text(encoding="utf-8"))["version"] == FRONTEND_VERSION
 
 
 async def test_tuv_is_tied_to_the_month(hass, hass_ws_client, freezer):

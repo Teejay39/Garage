@@ -19,6 +19,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .fuel import RECEIPT_MAX_BYTES
+from .i18n import fmt_date, receipt_text
 from .receipt import ai_extract, read_receipt
 
 _LOGGER = logging.getLogger(__name__)
@@ -63,7 +64,7 @@ async def async_import_file(hass: HomeAssistant, mgr: Any, vehicle: dict[str, An
         outcome = await async_import_bytes(hass, mgr, vehicle, raw, path.name, mtime)
     except Exception:  # noqa: BLE001  (Datei nicht lesbar oder zu groß)
         _LOGGER.debug("Beleg %s nicht lesbar", path, exc_info=True)
-        _notify(hass, vehicle, f"{path.name}: not a readable receipt (or too large).")
+        _notify(hass, vehicle, receipt_text(mgr.language, "unreadable", file=path.name))
         hass.bus.async_fire(EVENT, {"vehicle": vehicle["name"], "file": path.name, "result": "failed", "entry": None})
     if move:
         await hass.async_add_executor_job(_move, path, FAILED if outcome == "failed" else DONE)
@@ -76,6 +77,11 @@ async def async_import_bytes(
     """Einen Beleg aus Bytes einlesen und eintragen. Meldet das Ergebnis in HA (Benachrichtigung und Ereignis)."""
     path = Path(name)
     outcome, message, entry = "failed", "", None
+    lang = mgr.language
+
+    def say(key: str, **params: Any) -> str:
+        return receipt_text(lang, key, file=path.name, **params)
+
     try:
         if len(raw) > RECEIPT_MAX_BYTES:
             raise ValueError("too_large")
@@ -86,11 +92,11 @@ async def async_import_bytes(
             found = await ai_extract(hass, mgr.receipt_ai_entity, images)
             result.update({k: v for k, v in found.items() if k not in result or k in ("liters", "price")})
         if not vehicle["fuel"]["enabled"]:
-            message = f"{path.name}: the fuel log is switched off for this vehicle."
+            message = say("off")
         elif vehicle["odometer"] is None:
-            message = f"{path.name}: this vehicle has no odometer reading yet, set one first."
+            message = say("no_km")
         elif "liters" not in result or "price" not in result:
-            message = f"{path.name}: liters or price could not be read, please add this fuel stop by hand."
+            message = say("incomplete")
         else:
             day = result.get("date") or mtime
             same = [
@@ -98,9 +104,9 @@ async def async_import_bytes(
                 if e["date"] == day and abs(e["liters"] - result["liters"]) < 0.01 and e["price"] == result["price"]
             ]
             if same:
-                outcome, message = "duplicate", f"{path.name}: already in the fuel log, skipped."
+                outcome, message = "duplicate", say("duplicate")
             else:
-                note = f"Receipt import ({path.name}), odometer estimated"
+                note = say("note")
                 entry = await mgr.async_save_fuel(
                     vehicle["id"],
                     {"date": day, "km": vehicle["odometer"], "liters": result["liters"], "price": result["price"],
@@ -108,15 +114,12 @@ async def async_import_bytes(
                 )
                 if entry:
                     outcome = "imported"
-                    message = (
-                        f"{path.name}: {result['liters']} L, {result['price']} on {day} added. "
-                        "The odometer is only estimated (current reading), please correct it in the fuel log."
-                    )
+                    message = say("added", liters=result["liters"], price=result["price"], date=fmt_date(lang, day))
                 else:
-                    message = f"{path.name}: could not be saved."
+                    message = say("not_saved")
     except Exception:  # noqa: BLE001  (defekte Datei, zu groß, kein Beleg)
         _LOGGER.debug("Beleg %s nicht lesbar", path, exc_info=True)
-        message = f"{path.name}: not a readable receipt (or too large)."
+        message = say("unreadable")
     _notify(hass, vehicle, message)
     hass.bus.async_fire(EVENT, {"vehicle": vehicle["name"], "file": path.name, "result": outcome, "entry": entry})
     return outcome

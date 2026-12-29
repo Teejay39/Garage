@@ -22,6 +22,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "tires_overdue_title": "🛞 {vehicle}: Wechsel auf {season} überfällig",
         "ins_change_title": "📄 {vehicle}: Versicherung prüfen",
         "ins_change_body": "Stichtag zum Wechseln oder Kündigen: {date} (in {n} Tagen).",
+        "ins_change_late": "Der Stichtag zum Wechseln oder Kündigen war am {date} (vor {n} Tagen).",
         "ins_change_today": "Heute ist der Stichtag zum Wechseln oder Kündigen.",
         "tire_age_soon_title": "🛞 {vehicle}: {name} werden bald zu alt",
         "tire_age_overdue_title": "🛞 {vehicle}: {name} sind zu alt",
@@ -54,6 +55,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "tires_overdue_title": "🛞 {vehicle}: Switch to {season} overdue",
         "ins_change_title": "📄 {vehicle}: Check your insurance",
         "ins_change_body": "Deadline to switch or cancel: {date} (in {n} days).",
+        "ins_change_late": "The deadline to switch or cancel was {date} ({n} days ago).",
         "ins_change_today": "Today is the deadline to switch or cancel.",
         "tire_age_soon_title": "🛞 {vehicle}: {name} are getting old",
         "tire_age_overdue_title": "🛞 {vehicle}: {name} are too old",
@@ -78,6 +80,30 @@ TEXTS: dict[str, dict[str, str]] = {
         "tires_due_on": "Recommended from {date} (in {n} days)",
         "tires_late": "Recommended since {date} ({n} days)",
         "and": " · ",
+    },
+}
+
+# Meldungen beim automatischen Einlesen von Belegen (inbox.py)
+RECEIPT_TEXTS: dict[str, dict[str, str]] = {
+    "de": {
+        "off": "{file}: Das Tankbuch ist für dieses Fahrzeug ausgeschaltet.",
+        "no_km": "{file}: Dieses Fahrzeug hat noch keinen Kilometerstand, bitte zuerst eintragen.",
+        "incomplete": "{file}: Liter oder Preis nicht erkannt, bitte diesen Tankstopp von Hand eintragen.",
+        "duplicate": "{file}: schon im Tankbuch, übersprungen.",
+        "note": "Beleg-Import ({file}), Kilometerstand geschätzt",
+        "added": "{file}: {liters} L, {price} am {date} eingetragen. Der Kilometerstand ist nur geschätzt (aktueller Stand), bitte im Tankbuch korrigieren.",
+        "not_saved": "{file}: konnte nicht gespeichert werden.",
+        "unreadable": "{file}: kein lesbarer Beleg (oder zu groß).",
+    },
+    "en": {
+        "off": "{file}: the fuel log is switched off for this vehicle.",
+        "no_km": "{file}: this vehicle has no odometer reading yet, set one first.",
+        "incomplete": "{file}: liters or price could not be read, please add this fuel stop by hand.",
+        "duplicate": "{file}: already in the fuel log, skipped.",
+        "note": "Receipt import ({file}), odometer estimated",
+        "added": "{file}: {liters} L, {price} on {date} added. The odometer is only estimated (current reading), please correct it in the fuel log.",
+        "not_saved": "{file}: could not be saved.",
+        "unreadable": "{file}: not a readable receipt (or too large).",
     },
 }
 
@@ -111,6 +137,11 @@ def fmt_km(lang: str, value: float) -> str:
 
 def _t(lang: str, key: str, **params: Any) -> str:
     return TEXTS.get(lang, TEXTS["en"])[key].format(**params)
+
+
+
+def receipt_text(lang: str, key: str, **params: Any) -> str:
+    return RECEIPT_TEXTS[lang][key].format(**params)
 
 
 def item_label(lang: str, item: dict[str, Any]) -> str:
@@ -170,7 +201,7 @@ def build_notification(lang: str, vehicle: str, item: dict[str, Any], kind: str)
         body = (
             _t(lang, "ins_change_today")
             if days == 0
-            else _t(lang, "ins_change_body", date=fmt_date(lang, item["due_date"]), n=days)
+            else _t(lang, "ins_change_late" if days < 0 else "ins_change_body", date=fmt_date(lang, item["due_date"]), n=abs(days))
         )
         return _t(lang, "ins_change_title", vehicle=vehicle), body
     if k == "ins_km":

@@ -57,6 +57,8 @@
   "km_over": "{km} überschritten",
   "km_left_eta": "noch {km} (ca. {span})",
   "km_left": "noch {km}",
+  "update_available": "Neue Version verfügbar",
+  "update_reload": "Neu laden",
   "badge_ok": "Alles in Ordnung",
   "badge_overdue": "{n} überfällig",
   "badge_soon": "{n} bald fällig",

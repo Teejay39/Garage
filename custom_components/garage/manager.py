@@ -850,8 +850,12 @@ class GarageManager:
 
     # ---------- Benachrichtigungen ----------
     async def _async_notify(self, vehicle: dict[str, Any], item: dict[str, Any], kind: str) -> None:
-        lang = self.language
-        title, text = build_notification(lang, vehicle["name"], item, kind)
+        # Auch das Bauen im try: ein fehlerhafter Eintrag darf die übrigen Erinnerungen nicht aufhalten
+        try:
+            title, text = build_notification(self.language, vehicle["name"], item, kind)
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("Benachrichtigung für %s (%s) konnte nicht erstellt werden", vehicle["name"], item["id"])
+            return
         self.hass.bus.async_fire(
             EVENT_REMINDER,
             {

@@ -12,6 +12,8 @@ The card and the notifications are available in **English and German**, and more
 
 <p align="center"><img src="docs/images/designs.gif" alt="The designs of the Garage card: Classic and Modern" width="400"></p>
 
+<sub>All pictures show invented sample data.</sub>
+
 ## Features
 
 - **Inspection, service and your own items** (oil change, vignette, ...) by date, by kilometres or both, with a **forecast** from your odometer history
@@ -27,11 +29,18 @@ More in [Using Garage](https://github.com/Teejay39/Garage/blob/main/docs/usage.m
 
 ## Installation
 
-### HACS (custom repository)
+### Marketplace
 
-1. HACS → three dots (top right) → **Custom repositories**
-2. Add `https://github.com/Teejay39/Garage` with category **Integration**
-3. Install **Garage** and restart Home Assistant
+The Marketplace is what HACS is called since Home Assistant 2026.11. Garage is not in its list yet, so you add it as a **custom repository**:
+
+1. Click the button below and confirm that you want to add the repository
+2. Click **Install**
+3. Restart Home Assistant
+
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Teejay39&repository=Garage&category=integration)
+
+Without the button: in the Marketplace choose **Add from link** and enter `https://github.com/Teejay39/Garage`.
+Before Home Assistant 2026.11: HACS → three dots (top right) → **Custom repositories**, the same address, category **Integration**.
 
 ### Manual
 
@@ -44,7 +53,7 @@ More in [Using Garage](https://github.com/Teejay39/Garage/blob/main/docs/usage.m
 2. Edit your dashboard → **Add card → Garage**
 3. In the card press **Add vehicle** and fill in what is relevant. Everything is optional, an item that is switched off or has no date is simply not shown.
 
-The card loads itself, no dashboard resource needs to be added. After an update, open pages (for example a wall tablet) reload themselves once, as soon as nobody is typing or editing; there is no need to clear the browser cache.
+The card loads itself, no dashboard resource needs to be added. After an update, open pages (for example a wall tablet) show **New version available** with a **Reload** button on every card, including the view card and the mini display. One tap reloads the page and updates all cards.
 
 ## Design
 
@@ -54,14 +63,14 @@ Click an image to see it large. Choose the design in the [settings](#settings), 
 
 The default: a list with colored bars. The tires have their own section at the bottom.
 
-<p align="center"><a href="docs/images/card-classic.png"><img src="docs/images/card-classic.png" alt="The Classic design" width="300"></a></p>
+<p align="center"><a href="https://github.com/Teejay39/Garage/blob/main/docs/images/card-classic.png"><img src="docs/images/card-classic.png" alt="The Classic design" width="300"></a></p>
 
 ### Modern
 
 Every item is a card with an icon, a colored edge (green, orange, red) and the bar. The top shows the state of the vehicle ("All in order", "2 due soon", "1 overdue", tires included), the buttons sit at the bottom. With *Show what is due next first* switched on, the items are grouped into **Due soon** (overdue first) and **All good**. The tires always stand apart below, separated by a thin line, and are sorted by due date among themselves.
 
-<p align="center"><a href="docs/images/card-modern.png"><img src="docs/images/card-modern.png" alt="The Modern design" width="300"></a></p>
-<p align="center"><a href="docs/images/card-modern-wide.png"><img src="docs/images/card-modern-wide.png" alt="The Modern design with two vehicles side by side" width="560"></a></p>
+<p align="center"><a href="https://github.com/Teejay39/Garage/blob/main/docs/images/card-modern.png"><img src="docs/images/card-modern.png" alt="The Modern design" width="300"></a></p>
+<p align="center"><a href="https://github.com/Teejay39/Garage/blob/main/docs/images/card-modern-wide.png"><img src="docs/images/card-modern-wide.png" alt="The Modern design with two vehicles side by side" width="560"></a></p>
 
 ## Card options
 
@@ -119,19 +128,19 @@ You choose the people to notify for each vehicle in the vehicle form. Notificati
 
 ## More
 
-- [Using Garage](https://github.com/Teejay39/Garage/blob/main/docs/usage.md): what is tracked, ticking items off, history and costs, when something becomes "soon" or "overdue", the forecast
+- [Using Garage](https://github.com/Teejay39/Garage/blob/main/docs/usage.md): what is tracked, ticking items off, history and costs, when something becomes "soon" or "overdue", the forecast, troubleshooting
 - [Cards](https://github.com/Teejay39/Garage/blob/main/docs/cards.md): all card options, the view card, the mini display, wide cards
 - [Fuel log and receipts](https://github.com/Teejay39/Garage/blob/main/docs/fuel.md): fuel stops, importing receipts by form, folder, service or e-mail, troubleshooting
 - [Entities, services and events](https://github.com/Teejay39/Garage/blob/main/docs/reference.md): for automations
 
 ## Contributing
 
-See [CONTRIBUTING](CONTRIBUTING.md). Translations, ideas and bug reports are welcome.
+See [CONTRIBUTING](https://github.com/Teejay39/Garage/blob/main/CONTRIBUTING.md). Translations, ideas and bug reports are welcome.
 The only thing on the roadmap is a link to Task Board (a task when an item becomes due).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/Teejay39/Garage/blob/main/LICENSE)
 
 ---
 

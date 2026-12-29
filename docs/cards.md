@@ -37,6 +37,8 @@ All settings (design, order, language, reminders and so on) are made under **Set
 
 <p align="center"><img src="images/view-card.png" alt="The read-only view card" width="720"></p>
 
+After an update of the integration it shows **New version available** with a **Reload** button, like the Garage card.
+
 The view card only hides the buttons. It is not a permission system: anyone who can use your dashboards could still call the integration's services.
 
 ## Mini display
@@ -45,6 +47,8 @@ The view card only hides the buttons. It is not a permission system: anyone who 
 It is green when everything is fine (and then tells you what comes next), orange when something is due soon and red when something is overdue.
 
 <p align="center"><img src="images/mini-display.png" alt="The mini display in its four states" width="560"></p>
+
+The display updates by itself. After an update of the integration it shows **New version available** with a **Reload** button, like the big card.
 
 Add it with **Add card**, search for `mini` or `Garage`, or by hand:
 
