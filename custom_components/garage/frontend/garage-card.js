@@ -3,7 +3,7 @@
 /* Die Version kommt aus der Adresse, unter der die Karte geladen wurde (?v=<Version>-<Hash>). Damit erkennt sie, dass der
    Browser eine alte Version geladen hat. Der Notfallwert gilt nur, wenn die Adresse keine Version trägt; er muss zu
    FRONTEND_VERSION in const.py passen (ein Test prüft das). */
-const FALLBACK_VERSION = "0.14.2";
+const FALLBACK_VERSION = "0.14.3";
 const CARD_VERSION = new URL(import.meta.url).searchParams.get("v")?.match(/^\d+\.\d+\.\d+/)?.[0] || FALLBACK_VERSION;
 
 /* ===================== Hinweis nach einem Update =====================

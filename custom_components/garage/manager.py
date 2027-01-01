@@ -504,6 +504,16 @@ class GarageManager:
         self.vehicles[vehicle["id"]] = vehicle
         if km is not None:
             self._apply_odometer(vehicle, km)
+        else:
+            # Von Hand geänderter Start-Kilometer: ein höherer Wert ist auch der aktuelle Stand
+            new_start = vehicle["insurance"]["start_km"]
+            old_start = ((existing or {}).get("insurance") or {}).get("start_km")
+            if (
+                existing is not None and new_start is not None and new_start != old_start
+                and self.entity_writable(vehicle)
+                and (vehicle["odometer"] is None or new_start > vehicle["odometer"])
+            ):
+                self._apply_odometer(vehicle, new_start)
         self.sync_entities()
         self.retrack()
         self._changed()
@@ -720,6 +730,10 @@ class GarageManager:
         ins["start_pending"] = False
         vehicle["notified"].pop("ins_start", None)
         vehicle["notified"].pop("ins_km", None)  # die Laufleistung wird neu bewertet
+        # Der bestätigte Stand ist auch der aktuelle, solange er höher ist als der gespeicherte
+        # (ein Fahrzeug mit Sensor als Quelle behält dessen Wert).
+        if self.entity_writable(vehicle) and (vehicle["odometer"] is None or km > vehicle["odometer"]):
+            await self.async_set_odometer(vehicle_id, km)
         self._append_history(
             {"vehicle": vehicle["id"], "item": "ins_start", "name": "ins_start", "km": round(km),
              "date": (ins.get("start_date") or dt_util.now().date().isoformat()), "note": note}

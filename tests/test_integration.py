@@ -488,6 +488,9 @@ async def test_insurance_start_manual_edit_clears_pending_and_websocket(hass, ha
     # Von Hand geänderter Start-Kilometer gilt als bestätigt
     mgr.save_vehicle({"insurance": {**config["insurance"], "start_km": 19800}}, vid)
     assert mgr.vehicles[vid]["insurance"]["start_pending"] is False
+    assert mgr.vehicles[vid]["odometer"] == 20000
+    mgr.save_vehicle({"insurance": {**config["insurance"], "start_km": 20100}}, vid)
+    assert mgr.vehicles[vid]["odometer"] == 20100  # höherer Start-Kilometer = neuer Stand
 
     await client.send_json({"id": 1, "type": "garage/set_insurance_start", "vehicle_id": vid, "km": 19900})
     while True:
@@ -495,6 +498,13 @@ async def test_insurance_start_manual_edit_clears_pending_and_websocket(hass, ha
         if message["type"] == "result":
             break
     assert message["success"] and mgr.vehicles[vid]["insurance"]["start_km"] == 19900
+    assert mgr.vehicles[vid]["odometer"] == 20100  # niedrigerer Stand ändert den Kilometerstand nicht
+    await client.send_json({"id": 3, "type": "garage/set_insurance_start", "vehicle_id": vid, "km": 20300})
+    while True:
+        message = await client.receive_json()
+        if message["type"] == "result":
+            break
+    assert mgr.vehicles[vid]["odometer"] == 20300  # höherer Stand wird auch aktueller Kilometerstand
     await client.send_json({"id": 2, "type": "garage/set_insurance_start", "vehicle_id": "nope", "km": 1})
     while True:
         message = await client.receive_json()
