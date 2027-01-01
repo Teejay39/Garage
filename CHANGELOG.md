@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.3
+
+- **Fixed:** The start kilometers of the insurance year now also set the current odometer, if they are higher than the stored one. This applies when you confirm them at the start of a new insurance year and when you change them by hand in the vehicle. A lower value leaves the odometer as it is. A vehicle whose odometer comes from a sensor keeps the sensor's value.
+
 ## 0.14.2
 
 - **Changed:** Open pages no longer reload by themselves after an update. Every card, including the view card and the mini display, shows **New version available** with a **Reload** button; one tap updates all cards. The button shows up from the next update on: pages still running 0.14.1 reload by themselves one last time.
